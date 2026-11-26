@@ -33,7 +33,7 @@ class OrderController extends Controller
             $isOverdue = false;
 
             if ($payment && $payment->payment_method === 'tempo' && $payment->due_date) {
-                $isOverdue = now()->greaterThan($payment->due_date) && $payment->payment_status !== 'paid';
+                $isOverdue = now()->startOfDay()->greaterThan($payment->due_date) && $payment->payment_status !== 'paid';
             }
 
             return [
@@ -87,6 +87,29 @@ class OrderController extends Controller
     {
         $currentUser = $request->user();
 
+        // 1. Normalisasi jika items dikirim dalam bentuk JSON string (misal dari multipart/form-data)
+        if (is_string($request->items)) {
+            $decoded = json_decode($request->items, true);
+            if (is_array($decoded)) {
+                $request->merge(['items' => $decoded]);
+            }
+        }
+
+        // 2. Normalisasi boolean is_discount_requested dan visit_id
+        if (is_array($request->items)) {
+            $items = $request->items;
+            foreach ($items as $k => $item) {
+                if (isset($item['is_discount_requested'])) {
+                    $items[$k]['is_discount_requested'] = filter_var($item['is_discount_requested'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? false;
+                }
+            }
+            $request->merge(['items' => $items]);
+        }
+
+        if (empty($request->visit_id)) {
+            $request->merge(['visit_id' => null]);
+        }
+
         $request->validate([
             'store_id' => 'required|exists:stores,id',
             'visit_id' => 'nullable|exists:visits,id',
@@ -96,13 +119,13 @@ class OrderController extends Controller
             'items.*.unit' => 'required|in:pcs,pack,box',
             'items.*.quantity' => 'required|integer|min:1',
             'items.*.is_discount_requested' => 'nullable|boolean',
-            'proof_of_transfer' => 'nullable|image|max:2048',
+            'proof_of_transfer' => 'nullable|image|max:10240',
         ]);
 
         $store = Store::findOrFail($request->store_id);
 
         // BR-01: Verifikasi toko milik sales
-        if ($store->user_id !== $currentUser->id && !$currentUser->isAdmin()) {
+        if ((int) $store->user_id !== (int) $currentUser->id && !$currentUser->isAdmin()) {
             return response()->json([
                 'message' => 'Anda tidak memiliki wewenang membuat pesanan pada toko milik sales lain.',
             ], 403);
@@ -207,7 +230,7 @@ class OrderController extends Controller
         $currentUser = $request->user();
         $order = Order::findOrFail($id);
 
-        if ($order->user_id !== $currentUser->id && !$currentUser->isAdmin()) {
+        if ((int) $order->user_id !== (int) $currentUser->id && !$currentUser->isAdmin()) {
             return response()->json([
                 'message' => 'Anda tidak memiliki hak untuk membatalkan pesanan ini.',
             ], 403);

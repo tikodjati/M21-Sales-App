@@ -25,7 +25,7 @@ class VisitController extends Controller
         $store = Store::findOrFail($validated['store_id']);
 
         // BR-01: Verifikasi hak kepemilikan toko
-        if ($store->user_id !== $currentUser->id && !$currentUser->isAdmin()) {
+        if ((int) $store->user_id !== (int) $currentUser->id && !$currentUser->isAdmin()) {
             return response()->json([
                 'message' => 'Akses ditolak. Toko ini merupakan teritori eksklusif milik sales lain.',
             ], 403);

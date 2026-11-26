@@ -46,6 +46,7 @@ class _AddStoreScreenState extends State<AddStoreScreen> {
   Future<void> _fetchCurrentLocation() async {
     setState(() => _isGettingLocation = true);
     final pos = await LocationHelper.getCurrentPosition();
+    if (!mounted) return;
     setState(() => _isGettingLocation = false);
 
     if (pos != null) {
@@ -66,12 +67,20 @@ class _AddStoreScreenState extends State<AddStoreScreen> {
         maxHeight: 1024,
         imageQuality: 80,
       );
-      if (pickedFile != null) {
+      if (pickedFile != null && mounted) {
         setState(() {
           _selectedImage = File(pickedFile.path);
         });
       }
-    } catch (_) {}
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal mengambil foto: $e'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+    }
   }
 
   void _handleSubmit() async {

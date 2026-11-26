@@ -19,6 +19,13 @@ class StoreProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
+  void reset() {
+    _stores = [];
+    _isLoading = false;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
   /// Mengambil seluruh data toko (toko milik sales + toko sales lain untuk peta teritori)
   Future<void> fetchStores({int? currentUserId}) async {
     _isLoading = true;
@@ -30,11 +37,14 @@ class StoreProvider extends ChangeNotifier {
       if (response.statusCode == 200) {
         final List rawData = response.data['data'] ?? response.data;
         _stores = rawData
-            .map((item) => StoreModel.fromJson(item as Map<String, dynamic>, currentUserId: currentUserId))
+            .map((item) => StoreModel.fromJson(Map<String, dynamic>.from(item as Map), currentUserId: currentUserId))
             .toList();
       }
     } on DioException catch (e) {
-      _errorMessage = e.response?.data?['message'] ?? 'Gagal memuat daftar toko.';
+      _errorMessage = ApiClient.extractErrorMessage(
+        e,
+        fallback: 'Gagal memuat daftar toko.',
+      );
     } catch (e) {
       _errorMessage = 'Terjadi kesalahan: $e';
     } finally {
@@ -58,24 +68,25 @@ class StoreProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      Map<String, dynamic> data = {
+      final formData = FormData.fromMap({
         'store_name': storeName,
         'owner_name': ownerName,
         'phone_number': phoneNumber,
         'address': address,
         'latitude': latitude,
         'longitude': longitude,
-      };
+      });
 
       if (storeImage != null) {
-        String fileName = storeImage.path.split('/').last;
-        data['store_image'] = await MultipartFile.fromFile(
-          storeImage.path,
-          filename: fileName,
-        );
+        final fileName = storeImage.path.split(RegExp(r'[/\\]')).last;
+        formData.files.add(MapEntry(
+          'store_image',
+          await MultipartFile.fromFile(
+            storeImage.path,
+            filename: fileName,
+          ),
+        ));
       }
-
-      FormData formData = FormData.fromMap(data);
 
       final response = await _apiClient.dio.post(
         ApiEndpoints.stores,
@@ -83,21 +94,28 @@ class StoreProvider extends ChangeNotifier {
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        final newStore = StoreModel.fromJson(response.data['data'] ?? response.data, currentUserId: null);
+        final rawStore = response.data['data'] ?? response.data;
+        final newStore = StoreModel.fromJson(
+          Map<String, dynamic>.from(rawStore as Map),
+          currentUserId: null,
+        );
         _stores.insert(0, newStore);
         _isLoading = false;
         notifyListeners();
         return true;
       }
+
+      _errorMessage = 'Gagal mendaftarkan toko baru.';
+      _isLoading = false;
+      notifyListeners();
       return false;
     } on DioException catch (e) {
-      if (e.response?.statusCode == 422) {
-        // Deteksi duplikasi nomor telepon toko
-        _errorMessage = e.response?.data?['message'] ??
-            'Nomor telepon toko sudah terdaftar di sistem oleh sales lain.';
-      } else {
-        _errorMessage = e.response?.data?['message'] ?? 'Gagal mendaftarkan toko baru.';
-      }
+      _errorMessage = ApiClient.extractErrorMessage(
+        e,
+        fallback: e.response?.statusCode == 422
+            ? 'Nomor telepon toko sudah terdaftar di sistem oleh sales lain.'
+            : 'Gagal mendaftarkan toko baru.',
+      );
       _isLoading = false;
       notifyListeners();
       return false;

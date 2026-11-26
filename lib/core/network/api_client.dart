@@ -1,15 +1,17 @@
+import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/api_endpoints.dart';
 
 class ApiClient {
   late final Dio dio;
+  Completer<String?>? _failoverCompleter;
 
   ApiClient() {
     dio = Dio(
       BaseOptions(
         baseUrl: ApiEndpoints.baseUrl,
-        connectTimeout: const Duration(seconds: 15),
+        connectTimeout: const Duration(seconds: 12),
         receiveTimeout: const Duration(seconds: 15),
         headers: {
           'Accept': 'application/json',
@@ -20,6 +22,7 @@ class ApiClient {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          options.baseUrl = ApiEndpoints.baseUrl;
           final prefs = await SharedPreferences.getInstance();
           final token = prefs.getString('auth_token');
           if (token != null && token.isNotEmpty) {
@@ -27,11 +30,97 @@ class ApiClient {
           }
           return handler.next(options);
         },
-        onError: (DioException error, handler) {
-          // Logik interceptor error jika token expired (401)
+        onError: (DioException error, handler) async {
+          final isNetworkError = error.type == DioExceptionType.connectionError ||
+              error.type == DioExceptionType.connectionTimeout;
+
+          if (isNetworkError && error.requestOptions.extra['_retriedHost'] != true) {
+            final previousHost = ApiEndpoints.host;
+            final newHost = await _failoverToReachableHost();
+
+            if (newHost != null && newHost != previousHost) {
+              error.requestOptions.extra['_retriedHost'] = true;
+
+              // FormData yang sudah terpakai tidak dapat dikirim ulang secara langsung
+              if (error.requestOptions.data is! FormData) {
+                error.requestOptions.baseUrl = ApiEndpoints.baseUrl;
+                error.requestOptions.path = _rewritePathHost(
+                  error.requestOptions.path,
+                  newHost,
+                );
+                try {
+                  final response = await dio.fetch(error.requestOptions);
+                  return handler.resolve(response);
+                } on DioException catch (retryError) {
+                  return handler.next(retryError);
+                }
+              }
+            }
+          }
+
           return handler.next(error);
         },
       ),
     );
+  }
+
+  /// Menghindari pemindaian paralel saat banyak request gagal bersamaan (mis. USB tercabut).
+  Future<String?> _failoverToReachableHost() async {
+    if (_failoverCompleter != null) {
+      return _failoverCompleter!.future;
+    }
+
+    final completer = Completer<String?>();
+    _failoverCompleter = completer;
+    try {
+      final detected = await ApiEndpoints.autoDetectHost();
+      completer.complete(detected);
+      return detected;
+    } catch (_) {
+      completer.complete(null);
+      return null;
+    } finally {
+      _failoverCompleter = null;
+    }
+  }
+
+  String _rewritePathHost(String path, String newHost) {
+    final parsed = Uri.tryParse(path);
+    if (parsed != null && parsed.hasScheme) {
+      return parsed.replace(host: newHost, port: ApiEndpoints.serverPort).toString();
+    }
+    return path;
+  }
+
+  /// Mengekstrak pesan error yang informatif dari DioException API Laravel.
+  static String extractErrorMessage(
+    DioException error, {
+    required String fallback,
+  }) {
+    final resData = error.response?.data;
+    if (resData is Map) {
+      if (resData['errors'] is Map && (resData['errors'] as Map).isNotEmpty) {
+        final firstVal = (resData['errors'] as Map).values.first;
+        if (firstVal is List && firstVal.isNotEmpty) {
+          return firstVal.first.toString();
+        }
+      }
+      final msg = resData['message']?.toString();
+      if (msg != null && msg.isNotEmpty) {
+        return msg;
+      }
+    }
+
+    if (error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.receiveTimeout ||
+        error.type == DioExceptionType.sendTimeout) {
+      return 'Koneksi ke server melebihi batas waktu. Periksa Wi-Fi/hotspot atau atur IP server.';
+    }
+
+    if (error.type == DioExceptionType.connectionError) {
+      return 'Tidak dapat terhubung ke server (${ApiEndpoints.host}:${ApiEndpoints.serverPort}). Pastikan laptop & tablet di jaringan yang sama.';
+    }
+
+    return fallback;
   }
 }

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/constants/api_endpoints.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../providers/auth_provider.dart';
+import '../../widgets/server_config_dialog.dart';
 import '../home/sales_home_screen.dart';
 import '../home/admin_home_screen.dart';
 
@@ -14,8 +16,8 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _usernameController = TextEditingController();
-  final _passwordController = TextEditingController();
+  final _usernameController = TextEditingController(text: 'sales1');
+  final _passwordController = TextEditingController(text: 'sales123');
   bool _obscurePassword = true;
 
   @override
@@ -37,14 +39,14 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted) return;
 
     if (success) {
-      final user = authProvider.currentUser;
-      if (user?.isAdmin == true) {
+      if (Navigator.of(context).canPop()) {
+        final user = authProvider.currentUser;
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const AdminHomeScreen()),
-        );
-      } else {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const SalesHomeScreen()),
+          MaterialPageRoute(
+            builder: (_) => (user?.isAdmin == true)
+                ? const AdminHomeScreen()
+                : const SalesHomeScreen(),
+          ),
         );
       }
     } else {
@@ -178,9 +180,37 @@ class _LoginScreenState extends State<LoginScreen> {
                             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                           ),
                   ),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    children: [
+                      ActionChip(
+                        label: const Text('Sales 1', style: TextStyle(fontSize: 12)),
+                        onPressed: () {
+                          _usernameController.text = 'sales1';
+                          _passwordController.text = 'sales123';
+                        },
+                      ),
+                      ActionChip(
+                        label: const Text('Sales 2', style: TextStyle(fontSize: 12)),
+                        onPressed: () {
+                          _usernameController.text = 'sales2';
+                          _passwordController.text = 'sales123';
+                        },
+                      ),
+                      ActionChip(
+                        label: const Text('Admin', style: TextStyle(fontSize: 12)),
+                        onPressed: () {
+                          _usernameController.text = 'admin';
+                          _passwordController.text = 'admin123';
+                        },
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 20),
 
-                  // Info Footer
+                  // Info Footer & Server Config
                   const Text(
                     'PT M21 Corporation • Versi 1.0.0',
                     textAlign: TextAlign.center,
@@ -188,6 +218,22 @@ class _LoginScreenState extends State<LoginScreen> {
                       fontSize: 12,
                       color: AppColors.textMuted,
                     ),
+                  ),
+                  const SizedBox(height: 8),
+                  ValueListenableBuilder<String>(
+                    valueListenable: ApiEndpoints.hostNotifier,
+                    builder: (context, host, _) {
+                      return Center(
+                        child: TextButton.icon(
+                          icon: const Icon(Icons.wifi_tethering, size: 16),
+                          label: Text(
+                            'Server: $host:${ApiEndpoints.serverPort} (Atur)',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          onPressed: () => ServerConfigDialog.show(context),
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),

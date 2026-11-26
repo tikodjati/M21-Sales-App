@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/constants/api_endpoints.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../providers/auth_provider.dart';
-import '../auth/login_screen.dart';
+import '../../../providers/order_provider.dart';
+import '../../../providers/store_provider.dart';
+import '../../../providers/visit_provider.dart';
+import '../../widgets/server_config_dialog.dart';
 import '../orders/order_list_screen.dart';
 import '../stores/store_list_screen.dart';
 
@@ -100,6 +104,25 @@ class _SalesProfileTab extends StatelessWidget {
                     title: const Text('Sistem Keamanan'),
                     subtitle: const Text('Token Sanctum RBAC Aktif'),
                   ),
+                  const Divider(height: 1),
+                  ValueListenableBuilder<String>(
+                    valueListenable: ApiEndpoints.hostNotifier,
+                    builder: (context, host, _) {
+                      return ListTile(
+                        leading: const Icon(Icons.wifi_tethering, color: AppColors.primary),
+                        title: const Text('Koneksi Server Backend'),
+                        subtitle: Text(ApiEndpoints.connectionModeLabel),
+                        trailing: const Text(
+                          'Atur',
+                          style: TextStyle(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        onTap: () => ServerConfigDialog.show(context),
+                      );
+                    },
+                  ),
                 ],
               ),
             ),
@@ -113,11 +136,12 @@ class _SalesProfileTab extends StatelessWidget {
               icon: const Icon(Icons.logout),
               label: const Text('Keluar dari Aplikasi'),
               onPressed: () async {
+                context.read<VisitProvider>().clearActiveVisit();
+                context.read<OrderProvider>().reset();
+                context.read<StoreProvider>().reset();
                 await authProvider.logout();
                 if (!context.mounted) return;
-                Navigator.of(context).pushReplacement(
-                  MaterialPageRoute(builder: (_) => const LoginScreen()),
-                );
+                Navigator.of(context).popUntil((route) => route.isFirst);
               },
             ),
           ],

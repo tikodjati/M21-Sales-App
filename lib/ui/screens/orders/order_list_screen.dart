@@ -38,13 +38,21 @@ class _OrderListScreenState extends State<OrderListScreen> {
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
             onPressed: () async {
               Navigator.pop(ctx);
-              final success = await context.read<OrderProvider>().cancelOrder(order.id);
+              final orderProvider = context.read<OrderProvider>();
+              final success = await orderProvider.cancelOrder(order.id);
               if (!mounted) return;
               if (success) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text('Pesanan berhasil dibatalkan.'),
                     backgroundColor: AppColors.success,
+                  ),
+                );
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(orderProvider.errorMessage ?? 'Gagal membatalkan pesanan.'),
+                    backgroundColor: AppColors.danger,
                   ),
                 );
               }

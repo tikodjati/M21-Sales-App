@@ -20,20 +20,23 @@ class PaymentModel {
   bool get isOverdue {
     if (paymentStatus.toLowerCase() == 'overdue') return true;
     if (paymentMethod.toLowerCase() == 'tempo' && dueDate != null) {
-      return DateTime.now().isAfter(dueDate!) && paymentStatus.toLowerCase() != 'paid';
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final dueDay = DateTime(dueDate!.year, dueDate!.month, dueDate!.day);
+      return today.isAfter(dueDay) && paymentStatus.toLowerCase() != 'paid';
     }
     return false;
   }
 
   factory PaymentModel.fromJson(Map<String, dynamic> json) {
     return PaymentModel(
-      id: json['id'] is int ? json['id'] : int.parse(json['id'].toString()),
-      orderId: json['order_id'] is int ? json['order_id'] : int.parse(json['order_id'].toString()),
-      paymentMethod: json['payment_method'] ?? 'cash',
-      paymentStatus: json['payment_status'] ?? 'pending',
+      id: json['id'] is int ? json['id'] : (int.tryParse(json['id']?.toString() ?? '0') ?? 0),
+      orderId: json['order_id'] is int ? json['order_id'] : (int.tryParse(json['order_id']?.toString() ?? '0') ?? 0),
+      paymentMethod: json['payment_method']?.toString() ?? 'cash',
+      paymentStatus: json['payment_status']?.toString() ?? 'pending',
       dueDate: json['due_date'] != null ? DateTime.tryParse(json['due_date'].toString()) : null,
-      bankAccountDestination: json['bank_account_destination'],
-      proofOfTransferUrl: json['proof_of_transfer_url'],
+      bankAccountDestination: json['bank_account_destination']?.toString(),
+      proofOfTransferUrl: json['proof_of_transfer_url']?.toString(),
     );
   }
 

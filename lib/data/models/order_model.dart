@@ -110,10 +110,12 @@ class OrderModel {
 
   factory OrderModel.fromJson(Map<String, dynamic> json) {
     var rawItems = json['items'] as List? ?? json['order_items'] as List? ?? [];
-    List<OrderItemModel> itemsList = rawItems
-        .whereType<Map<String, dynamic>>()
-        .map((e) => OrderItemModel.fromJson(e))
-        .toList();
+    List<OrderItemModel> itemsList = [];
+    for (var item in rawItems) {
+      if (item is Map) {
+        itemsList.add(OrderItemModel.fromJson(Map<String, dynamic>.from(item)));
+      }
+    }
 
     return OrderModel(
       id: json['id'] is int ? json['id'] : (int.tryParse(json['id']?.toString() ?? '0') ?? 0),
@@ -132,8 +134,8 @@ class OrderModel {
           ? (DateTime.tryParse(json['created_at'].toString())?.toLocal() ?? DateTime.now())
           : DateTime.now(),
       items: itemsList,
-      payment: (json['payment'] is Map<String, dynamic>)
-          ? PaymentModel.fromJson(json['payment'] as Map<String, dynamic>)
+      payment: (json['payment'] is Map)
+          ? PaymentModel.fromJson(Map<String, dynamic>.from(json['payment'] as Map))
           : null,
     );
   }

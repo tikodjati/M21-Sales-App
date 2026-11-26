@@ -4,7 +4,9 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/order_provider.dart';
-import '../auth/login_screen.dart';
+import '../../../providers/store_provider.dart';
+import '../../../providers/visit_provider.dart';
+import '../../widgets/server_config_dialog.dart';
 
 class AdminHomeScreen extends StatefulWidget {
   const AdminHomeScreen({super.key});
@@ -41,13 +43,19 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         title: const Text('Admin Monitoring'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.wifi_tethering),
+            tooltip: 'Koneksi Server',
+            onPressed: () => ServerConfigDialog.show(context),
+          ),
+          IconButton(
             icon: const Icon(Icons.logout),
             onPressed: () async {
+              context.read<VisitProvider>().clearActiveVisit();
+              context.read<OrderProvider>().reset();
+              context.read<StoreProvider>().reset();
               await authProvider.logout();
               if (!context.mounted) return;
-              Navigator.of(context).pushReplacement(
-                MaterialPageRoute(builder: (_) => const LoginScreen()),
-              );
+              Navigator.of(context).popUntil((route) => route.isFirst);
             },
           ),
         ],
@@ -134,6 +142,27 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
 
             if (orderProvider.isLoading && orderProvider.orders.isEmpty)
               const Center(child: CircularProgressIndicator())
+            else if (orderProvider.errorMessage != null && orderProvider.orders.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 40),
+                child: Column(
+                  children: [
+                    const Icon(Icons.error_outline, size: 48, color: AppColors.danger),
+                    const SizedBox(height: 10),
+                    Text(
+                      orderProvider.errorMessage!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Coba Lagi'),
+                      onPressed: () => orderProvider.fetchOrders(),
+                    ),
+                  ],
+                ),
+              )
             else if (orderProvider.orders.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 40),

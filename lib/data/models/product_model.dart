@@ -29,8 +29,8 @@ class ProductModel {
 
   factory ProductModel.fromJson(Map<String, dynamic> json) {
     return ProductModel(
-      id: json['id'] is int ? json['id'] : int.parse(json['id'].toString()),
-      productName: json['product_name'] ?? '',
+      id: json['id'] is int ? json['id'] : (int.tryParse(json['id']?.toString() ?? '0') ?? 0),
+      productName: json['product_name']?.toString() ?? '',
       pricePcs: (json['price_pcs'] is num)
           ? (json['price_pcs'] as num).toDouble()
           : double.tryParse(json['price_pcs']?.toString() ?? '0.0') ?? 0.0,

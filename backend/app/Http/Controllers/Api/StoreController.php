@@ -22,7 +22,7 @@ class StoreController extends Controller
             ->map(function ($store) use ($currentUser) {
                 return [
                     'id' => $store->id,
-                    'user_id' => $store->user_id,
+                    'user_id' => (int) $store->user_id,
                     'sales_name' => $store->user?->name ?? 'Sales Lain',
                     'store_name' => $store->store_name,
                     'owner_name' => $store->owner_name,
@@ -31,7 +31,7 @@ class StoreController extends Controller
                     'latitude' => (float) $store->latitude,
                     'longitude' => (float) $store->longitude,
                     'store_image_url' => $store->store_image_url ? url('storage/' . $store->store_image_url) : null,
-                    'is_my_store' => ($store->user_id === $currentUser->id),
+                    'is_my_store' => ((int) $store->user_id === (int) $currentUser->id),
                     'created_at' => $store->created_at,
                 ];
             });
@@ -55,7 +55,7 @@ class StoreController extends Controller
             'address' => 'required|string',
             'latitude' => 'required|numeric',
             'longitude' => 'required|numeric',
-            'store_image' => 'nullable|image|max:2048', // maks 2MB
+            'store_image' => 'nullable|image|max:10240', // maks 10MB
         ], [
             'phone_number.unique' => 'Nomor telepon toko sudah terdaftar di sistem. Toko ini telah dikelola oleh sales lain.',
         ]);
@@ -105,7 +105,7 @@ class StoreController extends Controller
         return response()->json([
             'data' => [
                 'id' => $store->id,
-                'user_id' => $store->user_id,
+                'user_id' => (int) $store->user_id,
                 'sales_name' => $store->user?->name,
                 'store_name' => $store->store_name,
                 'owner_name' => $store->owner_name,
@@ -114,7 +114,7 @@ class StoreController extends Controller
                 'latitude' => (float) $store->latitude,
                 'longitude' => (float) $store->longitude,
                 'store_image_url' => $store->store_image_url ? url('storage/' . $store->store_image_url) : null,
-                'is_my_store' => ($store->user_id === $currentUser->id),
+                'is_my_store' => ((int) $store->user_id === (int) $currentUser->id),
             ],
         ]);
     }

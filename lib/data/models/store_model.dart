@@ -33,24 +33,26 @@ class StoreModel {
         : int.tryParse(json['user_id']?.toString() ?? '0') ?? 0;
 
     return StoreModel(
-      id: json['id'] is int ? json['id'] : int.parse(json['id'].toString()),
+      id: json['id'] is int ? json['id'] : (int.tryParse(json['id']?.toString() ?? '0') ?? 0),
       userId: storeUserId,
-      salesName: json['sales_name'] ?? json['user']?['name'],
-      storeName: json['store_name'] ?? '',
-      ownerName: json['owner_name'] ?? '',
-      phoneNumber: json['phone_number'] ?? '',
-      address: json['address'] ?? '',
+      salesName: (json['sales_name'] ?? json['user']?['name'])?.toString(),
+      storeName: json['store_name']?.toString() ?? '',
+      ownerName: json['owner_name']?.toString() ?? '',
+      phoneNumber: json['phone_number']?.toString() ?? '',
+      address: json['address']?.toString() ?? '',
       latitude: (json['latitude'] is num)
           ? (json['latitude'] as num).toDouble()
           : double.tryParse(json['latitude']?.toString() ?? '0.0') ?? 0.0,
       longitude: (json['longitude'] is num)
           ? (json['longitude'] as num).toDouble()
           : double.tryParse(json['longitude']?.toString() ?? '0.0') ?? 0.0,
-      storeImageUrl: json['store_image_url'],
+      storeImageUrl: json['store_image_url']?.toString(),
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'].toString())
           : null,
-      isMyStore: currentUserId != null ? (storeUserId == currentUserId) : (json['is_my_store'] ?? true),
+      isMyStore: currentUserId != null
+          ? (storeUserId == currentUserId)
+          : (json['is_my_store'] == true || json['is_my_store'] == 1),
     );
   }
 

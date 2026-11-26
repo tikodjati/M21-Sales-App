@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
@@ -38,7 +39,7 @@ class OrderProvider extends ChangeNotifier {
       final response = await _apiClient.dio.get(ApiEndpoints.products);
       if (response.statusCode == 200) {
         final List rawData = response.data['data'] ?? response.data;
-        _products = rawData.map((e) => ProductModel.fromJson(e as Map<String, dynamic>)).toList();
+        _products = rawData.map((e) => ProductModel.fromJson(Map<String, dynamic>.from(e as Map))).toList();
       }
     } on DioException catch (e) {
       _errorMessage = e.response?.data?['message'] ?? 'Gagal memuat produk.';
@@ -127,7 +128,7 @@ class OrderProvider extends ChangeNotifier {
       final response = await _apiClient.dio.get(ApiEndpoints.orders);
       if (response.statusCode == 200) {
         final List rawData = response.data['data'] ?? response.data;
-        _orders = rawData.map((e) => OrderModel.fromJson(e as Map<String, dynamic>)).toList();
+        _orders = rawData.map((e) => OrderModel.fromJson(Map<String, dynamic>.from(e as Map))).toList();
       }
     } on DioException catch (e) {
       _errorMessage = e.response?.data?['message'] ?? 'Gagal memuat pesanan.';
@@ -157,24 +158,36 @@ class OrderProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      Map<String, dynamic> payload = {
-        'store_id': storeId,
-        'visit_id': ?visitId,
-        'payment_method': paymentMethod,
-        'items': _cartItems.map((item) => item.toJson()).toList(),
-      };
-
+      dynamic data;
       if (paymentMethod == 'transfer' && proofOfTransferImage != null) {
-        String fileName = proofOfTransferImage.path.split('/').last;
-        payload['proof_of_transfer'] = await MultipartFile.fromFile(
-          proofOfTransferImage.path,
-          filename: fileName,
-        );
-      }
+        final formData = FormData();
+        formData.fields.add(MapEntry('store_id', storeId.toString()));
+        if (visitId != null) {
+          formData.fields.add(MapEntry('visit_id', visitId.toString()));
+        }
+        formData.fields.add(MapEntry('payment_method', paymentMethod));
+        formData.fields.add(MapEntry(
+          'items',
+          jsonEncode(_cartItems.map((item) => item.toJson()).toList()),
+        ));
 
-      final dynamic data = (paymentMethod == 'transfer' && proofOfTransferImage != null)
-          ? FormData.fromMap(payload)
-          : payload;
+        final fileName = proofOfTransferImage.path.split(RegExp(r'[/\\]')).last;
+        formData.files.add(MapEntry(
+          'proof_of_transfer',
+          await MultipartFile.fromFile(
+            proofOfTransferImage.path,
+            filename: fileName,
+          ),
+        ));
+        data = formData;
+      } else {
+        data = {
+          'store_id': storeId,
+          'visit_id': ?visitId,
+          'payment_method': paymentMethod,
+          'items': _cartItems.map((item) => item.toJson()).toList(),
+        };
+      }
 
       final response = await _apiClient.dio.post(
         ApiEndpoints.orders,
@@ -183,14 +196,23 @@ class OrderProvider extends ChangeNotifier {
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         clearCart();
-        await fetchOrders();
+        try {
+          await fetchOrders();
+        } catch (_) {}
         _isLoading = false;
         notifyListeners();
         return true;
       }
+
+      _errorMessage = 'Gagal mengirimkan pesanan.';
+      _isLoading = false;
+      notifyListeners();
       return false;
     } on DioException catch (e) {
-      _errorMessage = e.response?.data?['message'] ?? 'Gagal mengirimkan pesanan.';
+      _errorMessage = ApiClient.extractErrorMessage(
+        e,
+        fallback: 'Gagal mengirimkan pesanan.',
+      );
       _isLoading = false;
       notifyListeners();
       return false;
@@ -205,6 +227,7 @@ class OrderProvider extends ChangeNotifier {
   /// Membatalkan pesanan (sesuai hak sales BR-06)
   Future<bool> cancelOrder(int orderId) async {
     _isLoading = true;
+    _errorMessage = null;
     notifyListeners();
 
     try {
@@ -215,6 +238,17 @@ class OrderProvider extends ChangeNotifier {
         notifyListeners();
         return true;
       }
+      _errorMessage = 'Gagal membatalkan pesanan.';
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    } on DioException catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(
+        e,
+        fallback: 'Gagal membatalkan order.',
+      );
+      _isLoading = false;
+      notifyListeners();
       return false;
     } catch (e) {
       _errorMessage = 'Gagal membatalkan order: $e';
@@ -222,5 +256,14 @@ class OrderProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  void reset() {
+    _products = [];
+    _cartItems.clear();
+    _orders = [];
+    _isLoading = false;
+    _errorMessage = null;
+    notifyListeners();
   }
 }

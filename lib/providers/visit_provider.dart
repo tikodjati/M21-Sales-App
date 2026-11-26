@@ -78,7 +78,10 @@ class VisitProvider extends ChangeNotifier {
         return false;
       }
     } on DioException catch (e) {
-      _errorMessage = e.response?.data?['message'] ?? 'Terjadi kesalahan jaringan saat check-in.';
+      _errorMessage = ApiClient.extractErrorMessage(
+        e,
+        fallback: 'Terjadi kesalahan jaringan saat check-in.',
+      );
       _isLoading = false;
       notifyListeners();
       return false;

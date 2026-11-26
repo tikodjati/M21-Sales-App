@@ -18,11 +18,11 @@ class UserModel {
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
     return UserModel(
-      id: json['id'] is int ? json['id'] : int.parse(json['id'].toString()),
-      username: json['username'] ?? '',
-      name: json['name'] ?? '',
-      role: json['role'] ?? 'sales',
-      status: json['status'] ?? 'active',
+      id: json['id'] is int ? json['id'] : (int.tryParse(json['id']?.toString() ?? '0') ?? 0),
+      username: json['username']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      role: json['role']?.toString() ?? 'sales',
+      status: json['status']?.toString() ?? 'active',
     );
   }
 

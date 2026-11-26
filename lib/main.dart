@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'core/constants/api_endpoints.dart';
 import 'core/network/api_client.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/auth_provider.dart';
@@ -10,8 +11,9 @@ import 'ui/screens/auth/login_screen.dart';
 import 'ui/screens/home/admin_home_screen.dart';
 import 'ui/screens/home/sales_home_screen.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await ApiEndpoints.autoDetectHost();
   final apiClient = ApiClient();
 
   runApp(
@@ -51,7 +53,7 @@ class _M21SalesAppState extends State<M21SalesApp> {
       theme: AppTheme.lightTheme,
       home: Consumer<AuthProvider>(
         builder: (context, auth, _) {
-          if (auth.isLoading) {
+          if (auth.isInitializing) {
             return const Scaffold(
               body: Center(child: CircularProgressIndicator()),
             );

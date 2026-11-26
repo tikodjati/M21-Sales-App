@@ -31,19 +31,55 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     });
   }
 
-  Future<void> _pickProofImage() async {
+  Future<void> _pickProofImageFrom(ImageSource source) async {
     try {
       final XFile? file = await _picker.pickImage(
-        source: ImageSource.gallery,
+        source: source,
         maxWidth: 1024,
         imageQuality: 80,
       );
-      if (file != null) {
+      if (file != null && mounted) {
         setState(() {
           _proofOfTransferImage = File(file.path);
         });
       }
-    } catch (_) {}
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal mengambil foto bukti transfer: $e'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+    }
+  }
+
+  void _pickProofImage() {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt),
+              title: const Text('Ambil Foto Struk dengan Kamera'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickProofImageFrom(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Pilih Foto Bukti dari Galeri'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickProofImageFrom(ImageSource.gallery);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _showAddProductDialog(ProductModel product) {
@@ -412,67 +448,69 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                 ),
                 const SizedBox(height: 8),
                 Card(
-                  child: Column(
-                    children: [
-                      RadioListTile<String>(
-                        value: 'cash',
-                        groupValue: _selectedPaymentMethod,
-                        title: const Text('Cash (Tunai Langsung)'),
-                        subtitle: const Text('Pembayaran lunas seketika di tempat'),
-                        onChanged: (val) => setState(() => _selectedPaymentMethod = val!),
-                      ),
-                      RadioListTile<String>(
-                        value: 'tempo',
-                        groupValue: _selectedPaymentMethod,
-                        title: const Text('Tempo 14 Hari (Kredit)'),
-                        subtitle: const Text('Jatuh tempo 2 minggu. Lebih dari itu otomatis Overdue'),
-                        onChanged: (val) => setState(() => _selectedPaymentMethod = val!),
-                      ),
-                      RadioListTile<String>(
-                        value: 'transfer',
-                        groupValue: _selectedPaymentMethod,
-                        title: const Text('Transfer Bank BRI'),
-                        subtitle: const Text('Rekening: 300601003045505 (Wajib upload bukti)'),
-                        onChanged: (val) => setState(() => _selectedPaymentMethod = val!),
-                      ),
-                      if (_selectedPaymentMethod == 'transfer') ...[
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary.withValues(alpha: 0.06),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Tujuan Transfer:', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                                    SizedBox(height: 2),
-                                    Text('Bank BRI • 300601003045505',
-                                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                                    Text('a.n. PT M21 Corporation', style: TextStyle(fontSize: 12)),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              OutlinedButton.icon(
-                                icon: const Icon(Icons.upload_file),
-                                label: Text(
-                                  _proofOfTransferImage != null
-                                      ? 'Bukti Dipilih (${_proofOfTransferImage!.path.split('/').last})'
-                                      : 'Unggah Foto Bukti Transfer *',
-                                ),
-                                onPressed: _pickProofImage,
-                              ),
-                            ],
-                          ),
+                  child: RadioGroup<String>(
+                    groupValue: _selectedPaymentMethod,
+                    onChanged: (val) {
+                      if (val != null) {
+                        setState(() => _selectedPaymentMethod = val);
+                      }
+                    },
+                    child: Column(
+                      children: [
+                        const RadioListTile<String>(
+                          value: 'cash',
+                          title: Text('Cash (Tunai Langsung)'),
+                          subtitle: Text('Pembayaran lunas seketika di tempat'),
                         ),
+                        const RadioListTile<String>(
+                          value: 'tempo',
+                          title: Text('Tempo 14 Hari (Kredit)'),
+                          subtitle: Text('Jatuh tempo 2 minggu. Lebih dari itu otomatis Overdue'),
+                        ),
+                        const RadioListTile<String>(
+                          value: 'transfer',
+                          title: Text('Transfer Bank BRI'),
+                          subtitle: Text('Rekening: 300601003045505 (Wajib upload bukti)'),
+                        ),
+                        if (_selectedPaymentMethod == 'transfer') ...[
+                          Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary.withValues(alpha: 0.06),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text('Tujuan Transfer:', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                                      SizedBox(height: 2),
+                                      Text('Bank BRI • 300601003045505',
+                                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                                      Text('a.n. PT M21 Corporation', style: TextStyle(fontSize: 12)),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                OutlinedButton.icon(
+                                  icon: const Icon(Icons.upload_file),
+                                  label: Text(
+                                    _proofOfTransferImage != null
+                                        ? 'Bukti Dipilih (${_proofOfTransferImage!.path.split(RegExp(r'[/\\]')).last})'
+                                        : 'Unggah Foto Bukti Transfer *',
+                                  ),
+                                  onPressed: _pickProofImage,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 80),

@@ -52,9 +52,36 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
           ],
         ),
       ),
-      body: storeProvider.isLoading
+      body: storeProvider.isLoading && storeProvider.stores.isEmpty
           ? const Center(child: CircularProgressIndicator())
-          : TabBarView(
+          : storeProvider.errorMessage != null && storeProvider.stores.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.error_outline, size: 56, color: AppColors.danger),
+                        const SizedBox(height: 12),
+                        Text(
+                          storeProvider.errorMessage!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppColors.textSecondary, fontSize: 14),
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton.icon(
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Coba Lagi'),
+                          onPressed: () {
+                            final user = context.read<AuthProvider>().currentUser;
+                            storeProvider.fetchStores(currentUserId: user?.id);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : TabBarView(
               controller: _tabController,
               children: [
                 // Tab 1: Toko Saya (Akses Penuh: Check-in & Order)
@@ -177,27 +204,35 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                     children: [
                       if (!isCheckedIn) ...[
                         OutlinedButton.icon(
-                          icon: const Icon(Icons.gps_fixed, size: 16),
+                          icon: visitProvider.isLoading
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.gps_fixed, size: 16),
                           label: const Text('Check-in Kunjungan'),
-                          onPressed: () async {
-                            final success = await visitProvider.checkIn(store);
-                            if (!context.mounted) return;
-                            if (success) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Berhasil check-in di ${store.storeName}!'),
-                                  backgroundColor: AppColors.success,
-                                ),
-                              );
-                            } else {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(visitProvider.errorMessage ?? 'Check-in gagal.'),
-                                  backgroundColor: AppColors.danger,
-                                ),
-                              );
-                            }
-                          },
+                          onPressed: visitProvider.isLoading
+                              ? null
+                              : () async {
+                                  final success = await visitProvider.checkIn(store);
+                                  if (!context.mounted) return;
+                                  if (success) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('Berhasil check-in di ${store.storeName}!'),
+                                        backgroundColor: AppColors.success,
+                                      ),
+                                    );
+                                  } else {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(visitProvider.errorMessage ?? 'Check-in gagal.'),
+                                        backgroundColor: AppColors.danger,
+                                      ),
+                                    );
+                                  }
+                                },
                         ),
                       ] else ...[
                         Container(
