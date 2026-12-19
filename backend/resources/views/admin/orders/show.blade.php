@@ -93,9 +93,14 @@
       </section>
 
       @if ($order->payment?->proof_of_transfer_url)
+        @php
+          $proofSrc = (str_starts_with($order->payment->proof_of_transfer_url, 'data:') || str_starts_with($order->payment->proof_of_transfer_url, 'http'))
+            ? $order->payment->proof_of_transfer_url
+            : asset('storage/' . $order->payment->proof_of_transfer_url);
+        @endphp
         <section class="card">
           <h2 class="card-title" style="margin-bottom:12px;">Bukti Transfer Bank BRI</h2>
-          <img src="{{ asset('storage/' . $order->payment->proof_of_transfer_url) }}"
+          <img src="{{ $proofSrc }}"
                alt="Bukti transfer Bank BRI untuk pesanan {{ $order->order_number }}"
                class="proof-preview">
         </section>

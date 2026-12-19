@@ -72,7 +72,11 @@ class OrderController extends Controller
                     'remaining_amount' => $remainingAmount,
                     'due_date' => $payment->due_date?->format('Y-m-d'),
                     'bank_account_destination' => $payment->bank_account_destination,
-                    'proof_of_transfer_url' => $payment->proof_of_transfer_url ? url('storage/' . $payment->proof_of_transfer_url) : null,
+                    'proof_of_transfer_url' => $payment->proof_of_transfer_url
+                        ? (str_starts_with($payment->proof_of_transfer_url, 'data:') || str_starts_with($payment->proof_of_transfer_url, 'http')
+                            ? $payment->proof_of_transfer_url
+                            : url('storage/' . $payment->proof_of_transfer_url))
+                        : null,
                     'is_overdue' => $isOverdue,
                 ] : null,
                 'items' => $order->items->map(function ($item) {
@@ -223,7 +227,14 @@ class OrderController extends Controller
 
             $proofPath = null;
             if ($request->hasFile('proof_of_transfer')) {
-                $proofPath = $request->file('proof_of_transfer')->store('proofs', 'public');
+                $uploadedFile = $request->file('proof_of_transfer');
+                if (getenv('VERCEL') || env('VERCEL')) {
+                    $mime = $uploadedFile->getMimeType() ?: 'image/jpeg';
+                    $raw = file_get_contents($uploadedFile->getRealPath());
+                    $proofPath = 'data:' . $mime . ';base64,' . base64_encode($raw ?: '');
+                } else {
+                    $proofPath = $uploadedFile->store('proofs', 'public');
+                }
             }
 
             Payment::create([
