@@ -62,19 +62,35 @@ $setEnv('APP_CONFIG_CACHE', '/tmp/bootstrap/cache/config.php');
 $setEnv('APP_ROUTES_CACHE', '/tmp/bootstrap/cache/routes.php');
 $setEnv('APP_EVENTS_CACHE', '/tmp/bootstrap/cache/events.php');
 
-// 4. Normalisasi Neon DATABASE_URL / DB_URL / POSTGRES_URL (hapus channel_binding bila libpq belum mendukung)
+// 4. Normalisasi Neon DATABASE_URL / DB_URL / POSTGRES_URL (case-insensitive & toleran format psql '...')
+$allEnv = array_merge(getenv() ?: [], $_ENV, $_SERVER);
 $rawDbUrl = '';
-foreach (['DB_URL', 'DATABASE_URL', 'POSTGRES_URL', 'POSTGRES_URL_NON_POOLING', 'DATABASE_URL_UNPOOLED', 'POSTGRES_PRISMA_URL'] as $envKey) {
-    $val = getenv($envKey);
-    if ($val === false || $val === '') {
-        $val = $_ENV[$envKey] ?? $_SERVER[$envKey] ?? '';
-    }
-    if (is_string($val) && trim($val) !== '') {
-        $rawDbUrl = trim($val);
-        break;
+$preferredKeys = ['db_url', 'database_url', 'postgres_url', 'postgres_url_non_pooling', 'database_url_unpooled', 'postgres_prisma_url'];
+foreach ($preferredKeys as $want) {
+    foreach ($allEnv as $k => $v) {
+        if (!is_string($k) || !is_string($v)) {
+            continue;
+        }
+        $normKey = strtolower(trim($k));
+        if ($normKey === $want && trim($v) !== '') {
+            $rawDbUrl = trim($v);
+            break 2;
+        }
     }
 }
+// Fallback jika hanya ada PGHOST/PGUSER/PGPASSWORD/PGDATABASE
+if ($rawDbUrl === '' && !empty($allEnv['PGHOST']) && !empty($allEnv['PGDATABASE'])) {
+    $pgUser = rawurlencode((string) ($allEnv['PGUSER'] ?? 'postgres'));
+    $pgPass = rawurlencode((string) ($allEnv['PGPASSWORD'] ?? ''));
+    $pgHost = trim((string) $allEnv['PGHOST']);
+    $pgDb = trim((string) $allEnv['PGDATABASE']);
+    $rawDbUrl = "postgresql://{$pgUser}:{$pgPass}@{$pgHost}/{$pgDb}?sslmode=require";
+}
 if ($rawDbUrl !== '') {
+    // Jika ter-paste dalam format: psql 'postgresql://...'
+    if (preg_match('/(postgres(?:ql)?:\/\/[^\s\'"]+)/i', $rawDbUrl, $m)) {
+        $rawDbUrl = $m[1];
+    }
     $cleanDbUrl = preg_replace('/([?&])channel_binding=[^&]*&?/', '$1', $rawDbUrl);
     $cleanDbUrl = rtrim((string) $cleanDbUrl, '?&');
     $setEnv('DB_URL', $cleanDbUrl);

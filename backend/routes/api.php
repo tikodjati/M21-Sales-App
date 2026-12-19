@@ -17,6 +17,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/health', function () {
     $driver = (string) config('database.default');
     $hasUrl = !empty(config("database.connections.{$driver}.url"));
+    $envKeys = array_values(array_filter(
+        array_unique(array_merge(array_keys(getenv() ?: []), array_keys($_ENV), array_keys($_SERVER))),
+        fn ($k) => is_string($k) && preg_match('/(DB|DATABASE|POSTGRES|NEON|PG)/i', $k)
+    ));
     try {
         $users = \App\Models\User::count();
         $products = \App\Models\Product::count();
@@ -32,6 +36,7 @@ Route::get('/health', function () {
             'ok' => false,
             'db_driver' => $driver,
             'has_db_url' => $hasUrl,
+            'db_env_keys' => $envKeys,
             'error_type' => class_basename($e),
             'error' => preg_replace('/postgres(ql)?:\/\/[^\s]+/i', '[redacted-url]', $e->getMessage()),
         ], 500);
