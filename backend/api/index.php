@@ -62,12 +62,20 @@ $setEnv('APP_CONFIG_CACHE', '/tmp/bootstrap/cache/config.php');
 $setEnv('APP_ROUTES_CACHE', '/tmp/bootstrap/cache/routes.php');
 $setEnv('APP_EVENTS_CACHE', '/tmp/bootstrap/cache/events.php');
 
-// 4. Normalisasi Neon DATABASE_URL / DB_URL (hapus channel_binding bila libpq belum mendukung)
-$rawDbUrl = getenv('DB_URL')
-    ?: getenv('DATABASE_URL')
-    ?: ($_ENV['DB_URL'] ?? $_ENV['DATABASE_URL'] ?? $_SERVER['DB_URL'] ?? $_SERVER['DATABASE_URL'] ?? '');
-if (is_string($rawDbUrl) && trim($rawDbUrl) !== '') {
-    $cleanDbUrl = preg_replace('/([?&])channel_binding=[^&]*&?/', '$1', trim($rawDbUrl));
+// 4. Normalisasi Neon DATABASE_URL / DB_URL / POSTGRES_URL (hapus channel_binding bila libpq belum mendukung)
+$rawDbUrl = '';
+foreach (['DB_URL', 'DATABASE_URL', 'POSTGRES_URL', 'POSTGRES_URL_NON_POOLING', 'DATABASE_URL_UNPOOLED', 'POSTGRES_PRISMA_URL'] as $envKey) {
+    $val = getenv($envKey);
+    if ($val === false || $val === '') {
+        $val = $_ENV[$envKey] ?? $_SERVER[$envKey] ?? '';
+    }
+    if (is_string($val) && trim($val) !== '') {
+        $rawDbUrl = trim($val);
+        break;
+    }
+}
+if ($rawDbUrl !== '') {
+    $cleanDbUrl = preg_replace('/([?&])channel_binding=[^&]*&?/', '$1', $rawDbUrl);
     $cleanDbUrl = rtrim((string) $cleanDbUrl, '?&');
     $setEnv('DB_URL', $cleanDbUrl);
     $setEnv('DATABASE_URL', $cleanDbUrl);
