@@ -1,10 +1,7 @@
 <?php
 
-use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Schema;
 
 define('LARAVEL_START', microtime(true));
 
@@ -32,7 +29,11 @@ if (preg_match('#^/(css|js|fonts)/#', $requestPath) || $requestPath === '/favico
     }
 }
 
-// 2. Siapkan direktori /tmp yang writable di lingkungan serverless Vercel
+// 2. Pastikan Symfony/Laravel tidak memotong prefix "/api" akibat SCRIPT_NAME=/api/index.php
+$_SERVER['SCRIPT_NAME'] = '/index.php';
+$_SERVER['PHP_SELF'] = '/index.php';
+
+// 3. Siapkan direktori /tmp yang writable di lingkungan serverless Vercel
 $tmpDirs = [
     '/tmp/storage/framework/views',
     '/tmp/storage/framework/cache/data',
@@ -61,49 +62,38 @@ $setEnv('APP_CONFIG_CACHE', '/tmp/bootstrap/cache/config.php');
 $setEnv('APP_ROUTES_CACHE', '/tmp/bootstrap/cache/routes.php');
 $setEnv('APP_EVENTS_CACHE', '/tmp/bootstrap/cache/events.php');
 
-// 3. Normalisasi Neon DATABASE_URL / DB_URL (hapus channel_binding bila libpq belum mendukung)
-$rawDbUrl = getenv('DB_URL') ?: getenv('DATABASE_URL') ?: ($_ENV['DB_URL'] ?? $_ENV['DATABASE_URL'] ?? '');
-if (is_string($rawDbUrl) && $rawDbUrl !== '') {
-    $cleanDbUrl = preg_replace('/([?&])channel_binding=[^&]*&?/', '$1', $rawDbUrl);
+// 4. Normalisasi Neon DATABASE_URL / DB_URL (hapus channel_binding bila libpq belum mendukung)
+$rawDbUrl = getenv('DB_URL')
+    ?: getenv('DATABASE_URL')
+    ?: ($_ENV['DB_URL'] ?? $_ENV['DATABASE_URL'] ?? $_SERVER['DB_URL'] ?? $_SERVER['DATABASE_URL'] ?? '');
+if (is_string($rawDbUrl) && trim($rawDbUrl) !== '') {
+    $cleanDbUrl = preg_replace('/([?&])channel_binding=[^&]*&?/', '$1', trim($rawDbUrl));
     $cleanDbUrl = rtrim((string) $cleanDbUrl, '?&');
     $setEnv('DB_URL', $cleanDbUrl);
     $setEnv('DATABASE_URL', $cleanDbUrl);
     $setEnv('DB_CONNECTION', 'pgsql');
 }
 
-// 4. Pastikan APP_KEY valid base64 (otomatis & deterministik antar instance serverless)
-$existingKey = getenv('APP_KEY') ?: ($_ENV['APP_KEY'] ?? '');
+// 5. Pastikan APP_KEY valid base64 (otomatis & deterministik antar instance serverless)
+$existingKey = getenv('APP_KEY') ?: ($_ENV['APP_KEY'] ?? $_SERVER['APP_KEY'] ?? '');
 if (!is_string($existingKey) || $existingKey === '' || !str_starts_with($existingKey, 'base64:')) {
     $seed = ($existingKey ?: '') . '|' . ($rawDbUrl ?: 'm21-sales-trial-default-key');
     $setEnv('APP_KEY', 'base64:' . base64_encode(hash('sha256', $seed, true)));
 }
 
-// 5. Pastikan APP_URL otomatis menggunakan HTTPS domain Vercel aktif
-$existingUrl = getenv('APP_URL') ?: ($_ENV['APP_URL'] ?? '');
+// 6. Pastikan APP_URL otomatis menggunakan HTTPS domain Vercel aktif
+$existingUrl = getenv('APP_URL') ?: ($_ENV['APP_URL'] ?? $_SERVER['APP_URL'] ?? '');
 if (!is_string($existingUrl) || $existingUrl === '' || str_contains($existingUrl, 'localhost')) {
     $host = $_SERVER['HTTP_X_FORWARDED_HOST'] ?? $_SERVER['HTTP_HOST'] ?? getenv('VERCEL_URL') ?: '';
     if ($host !== '') {
-        $setEnv('APP_URL', 'https://' . ltrim((string) $host, 'https://'));
+        $setEnv('APP_URL', 'https://' . preg_replace('#^https?://#', '', (string) $host));
     }
 }
 
-// 6. Boot Laravel 13
+// 7. Boot Laravel 13 dan tangani request HTTP secara penuh
 require __DIR__ . '/../vendor/autoload.php';
 
 /** @var Application $app */
 $app = require_once __DIR__ . '/../bootstrap/app.php';
-
-// 7. Auto-migrate & seed 147 produk + akun trial secara idempoten sekali saat cold start pertama
-$bootstrapMarker = '/tmp/.m21_db_bootstrapped';
-if ($rawDbUrl !== '' && !is_file($bootstrapMarker)) {
-    try {
-        $app->make(ConsoleKernel::class)->bootstrap();
-        Artisan::call('migrate', ['--force' => true]);
-        Artisan::call('db:seed', ['--class' => 'TrialCatalogSeeder', '--force' => true]);
-        @file_put_contents($bootstrapMarker, date('c'));
-    } catch (\Throwable $e) {
-        error_log('M21 auto-bootstrap warning: ' . $e->getMessage());
-    }
-}
 
 $app->handleRequest(Request::capture());

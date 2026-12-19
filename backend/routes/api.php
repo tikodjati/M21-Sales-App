@@ -14,6 +14,29 @@ use Illuminate\Support\Facades\Route;
 */
 
 // Public Routes
+Route::get('/health', function () {
+    $driver = (string) config('database.default');
+    $hasUrl = !empty(config("database.connections.{$driver}.url"));
+    try {
+        $users = \App\Models\User::count();
+        $products = \App\Models\Product::count();
+        return response()->json([
+            'ok' => true,
+            'db_driver' => $driver,
+            'has_db_url' => $hasUrl,
+            'users' => $users,
+            'products' => $products,
+        ]);
+    } catch (\Throwable $e) {
+        return response()->json([
+            'ok' => false,
+            'db_driver' => $driver,
+            'has_db_url' => $hasUrl,
+            'error_type' => class_basename($e),
+            'error' => preg_replace('/postgres(ql)?:\/\/[^\s]+/i', '[redacted-url]', $e->getMessage()),
+        ], 500);
+    }
+});
 Route::post('/login', [AuthController::class, 'login']);
 
 // Authenticated Routes (Bearer Token via Laravel Sanctum)
