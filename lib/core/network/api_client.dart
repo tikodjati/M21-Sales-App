@@ -23,6 +23,10 @@ class ApiClient {
       InterceptorsWrapper(
         onRequest: (options, handler) async {
           options.baseUrl = ApiEndpoints.baseUrl;
+          if (ApiEndpoints.isCloudServer) {
+            options.connectTimeout = const Duration(seconds: 45);
+            options.receiveTimeout = const Duration(seconds: 45);
+          }
           final prefs = await SharedPreferences.getInstance();
           final token = prefs.getString('auth_token');
           if (token != null && token.isNotEmpty) {
@@ -86,8 +90,15 @@ class ApiClient {
 
   String _rewritePathHost(String path, String newHost) {
     final parsed = Uri.tryParse(path);
-    if (parsed != null && parsed.hasScheme) {
-      return parsed.replace(host: newHost, port: ApiEndpoints.serverPort).toString();
+    final targetOrigin = Uri.tryParse(ApiEndpoints.originFor(newHost));
+    if (parsed != null && parsed.hasScheme && targetOrigin != null && targetOrigin.hasAuthority) {
+      return parsed
+          .replace(
+            scheme: targetOrigin.scheme,
+            host: targetOrigin.host,
+            port: targetOrigin.hasPort ? targetOrigin.port : null,
+          )
+          .toString();
     }
     return path;
   }
@@ -114,11 +125,15 @@ class ApiClient {
     if (error.type == DioExceptionType.connectionTimeout ||
         error.type == DioExceptionType.receiveTimeout ||
         error.type == DioExceptionType.sendTimeout) {
-      return 'Koneksi ke server melebihi batas waktu. Periksa Wi-Fi/hotspot atau atur IP server.';
+      return ApiEndpoints.isCloudServer
+          ? 'Server cloud sedang memulai ulang atau koneksi internet lambat. Coba lagi beberapa detik.'
+          : 'Koneksi ke server melebihi batas waktu. Periksa Wi-Fi/hotspot atau atur IP server.';
     }
 
     if (error.type == DioExceptionType.connectionError) {
-      return 'Tidak dapat terhubung ke server (${ApiEndpoints.host}:${ApiEndpoints.serverPort}). Pastikan laptop & tablet di jaringan yang sama.';
+      return ApiEndpoints.isCloudServer
+          ? 'Tidak dapat terhubung ke server (${ApiEndpoints.origin}). Periksa koneksi internet Anda.'
+          : 'Tidak dapat terhubung ke server (${ApiEndpoints.origin}). Pastikan laptop & perangkat di jaringan yang sama.';
     }
 
     return fallback;

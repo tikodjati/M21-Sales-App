@@ -1,0 +1,1527 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:m21_sales_app/core/constants/api_endpoints.dart';
+import 'package:m21_sales_app/core/constants/app_colors.dart';
+import 'package:m21_sales_app/core/network/api_client.dart';
+import 'package:m21_sales_app/core/theme/app_theme.dart';
+import 'package:m21_sales_app/core/utils/formatters.dart';
+import 'package:m21_sales_app/data/models/store_model.dart';
+import 'package:m21_sales_app/providers/auth_provider.dart';
+import 'package:m21_sales_app/providers/order_provider.dart';
+import 'package:m21_sales_app/providers/store_provider.dart';
+import 'package:m21_sales_app/providers/theme_provider.dart';
+import 'package:m21_sales_app/providers/visit_provider.dart';
+import 'package:m21_sales_app/ui/screens/auth/login_screen.dart';
+import 'package:m21_sales_app/ui/screens/home/admin_home_screen.dart';
+import 'package:m21_sales_app/ui/screens/home/sales_home_screen.dart';
+import 'package:m21_sales_app/ui/screens/orders/collections_screen.dart';
+import 'package:m21_sales_app/ui/screens/orders/create_order_screen.dart';
+import 'package:m21_sales_app/ui/screens/orders/order_list_screen.dart';
+import 'package:m21_sales_app/ui/screens/stores/add_store_screen.dart';
+import 'package:m21_sales_app/ui/screens/stores/map_location_picker_screen.dart';
+import 'package:m21_sales_app/ui/screens/stores/store_list_screen.dart';
+import 'package:m21_sales_app/ui/widgets/server_config_dialog.dart';
+
+class _OfflineTestTileProvider extends TileProvider {
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {
+    return MemoryImage(TileProvider.transparentImage);
+  }
+}
+
+class _MockApiAdapter implements HttpClientAdapter {
+  _MockApiAdapter({
+    List<Map<String, dynamic>>? initialOrders,
+    List<Map<String, dynamic>>? initialProducts,
+  })  : _orders = (initialOrders ?? _defaultOrders())
+            .map((o) => jsonDecode(jsonEncode(o)) as Map<String, dynamic>)
+            .toList(),
+        _products = initialProducts;
+
+  final List<Map<String, dynamic>> _orders;
+  final List<Map<String, dynamic>>? _products;
+  static String? lastSubmittedPaymentMethod;
+
+  static List<Map<String, dynamic>> _defaultOrders() => [
+        {
+          'id': 1,
+          'order_number': 'M21-20261214-TEST1',
+          'user_id': 2,
+          'sales_name': 'Budi Pratama',
+          'store_id': 1,
+          'store_name': 'Toko Sembako Berkah Malioboro',
+          'total_amount': 520000,
+          'order_status': 'approved',
+          'created_at': '2026-12-14T03:00:00Z',
+          'payment': {
+            'id': 1,
+            'order_id': 1,
+            'payment_method': 'tempo',
+            'payment_status': 'overdue',
+            'due_date': '2026-12-01',
+            'is_overdue': true,
+          },
+          'items': [
+            {
+              'id': 1,
+              'product_id': 1,
+              'product_name': 'Kopi M21 Signature Blend',
+              'unit': 'box',
+              'quantity': 1,
+              'unit_price': 520000,
+              'is_discount_requested': true,
+              'discount_percentage': 0,
+              'discount_amount': 0,
+              'subtotal': 520000,
+            },
+          ],
+        },
+      ];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    dynamic body = {'data': []};
+    final markPaidMatch = RegExp(r'/orders/(\d+)/mark-paid$').firstMatch(options.path);
+    if (markPaidMatch != null) {
+      final targetId = int.parse(markPaidMatch.group(1)!);
+      double? payNow;
+      if (options.data is Map && (options.data as Map)['paid_amount'] != null) {
+        payNow = double.tryParse((options.data as Map)['paid_amount'].toString());
+      }
+      var isFullyPaid = true;
+      var newRemaining = 0.0;
+      for (final order in _orders) {
+        if (order['id'] == targetId) {
+          final total = (order['total_amount'] as num).toDouble();
+          final payment = Map<String, dynamic>.from(order['payment'] as Map<String, dynamic>);
+          final alreadyPaid = ((payment['paid_amount'] ?? 0) as num).toDouble();
+          final remainingBefore = (total - alreadyPaid).clamp(0.0, total);
+          final actualPay = payNow ?? remainingBefore;
+          final updatedPaid = (alreadyPaid + actualPay).clamp(0.0, total);
+          newRemaining = (total - updatedPaid).clamp(0.0, total);
+          isFullyPaid = newRemaining <= 0.01;
+          payment['paid_amount'] = updatedPaid;
+          payment['remaining_amount'] = newRemaining;
+          if (isFullyPaid) {
+            payment['payment_status'] = 'paid';
+            payment['is_overdue'] = false;
+          }
+          order['payment'] = payment;
+        }
+      }
+      body = {
+        'message': isFullyPaid
+            ? 'Tagihan berhasil dilunasi.'
+            : 'Cicilan berhasil dicatat. Sisa tagihan diperbarui.',
+        'is_fully_paid': isFullyPaid,
+        'remaining_amount': newRemaining,
+      };
+    } else if (options.path.endsWith('/stores')) {
+      body = {
+        'data': [
+          {
+            'id': 1,
+            'user_id': 2,
+            'sales_name': 'Budi Pratama',
+            'store_name': 'Toko Sembako Berkah Malioboro',
+            'owner_name': 'Bapak H. Ahmad Susanto',
+            'phone_number': '081234567890',
+            'address': 'Jl. Malioboro No. 45, Gedong Tengen, Kota Yogyakarta, DIY',
+            'latitude': -7.792842,
+            'longitude': 110.365842,
+            'is_my_store': true,
+          },
+          {
+            'id': 2,
+            'user_id': 3,
+            'sales_name': 'Doni Setiawan',
+            'store_name': 'Minimarket Barokah Sewon',
+            'owner_name': 'Ibu Hj. Siti Aminah',
+            'phone_number': '089876543210',
+            'address': 'Jl. Bantul KM 6.5, Sewon, Bantul, DIY',
+            'latitude': -7.834521,
+            'longitude': 110.355018,
+            'is_my_store': false,
+          },
+          {
+            'id': 3,
+            'user_id': 2,
+            'sales_name': 'Budi Pratama',
+            'store_name': 'Warung Pojok Kaliurang',
+            'owner_name': 'Pak Joko Widodo',
+            'phone_number': '081322445566',
+            'address': 'Jl. Kaliurang KM 7, Sleman, DIY',
+            'latitude': -7.747890,
+            'longitude': 110.388120,
+            'is_my_store': true,
+          },
+        ],
+      };
+    } else if (options.path.endsWith('/visits/check-in')) {
+      body = {'visit_id': 99, 'message': 'Check-in berhasil'};
+    } else if (options.path.contains('/visits/') && options.path.endsWith('/cancel')) {
+      body = {'message': 'Check-in kunjungan berhasil dibatalkan.'};
+    } else if (options.path.endsWith('/products')) {
+      body = {
+        'data': _products ??
+            [
+              {
+                'id': 1,
+                'product_name': 'Kopi M21 Signature Blend',
+                'price_pcs': 15000,
+                'price_pack': 140000,
+                'price_box': 520000,
+                'is_active': true,
+              },
+              {
+                'id': 2,
+                'product_name': 'Teh Celup M21 Melati',
+                'price_pcs': 8500,
+                'price_pack': 80000,
+                'price_box': 300000,
+                'is_active': true,
+              },
+            ],
+      };
+    } else if (options.path.endsWith('/orders') && options.method.toUpperCase() == 'POST') {
+      if (options.data is Map) {
+        lastSubmittedPaymentMethod = (options.data as Map)['payment_method']?.toString();
+      } else if (options.data is FormData) {
+        final fd = options.data as FormData;
+        for (final entry in fd.fields) {
+          if (entry.key == 'payment_method') {
+            lastSubmittedPaymentMethod = entry.value;
+          }
+        }
+      }
+      return ResponseBody.fromString(
+        jsonEncode({
+          'message': 'Pesanan berhasil dibuat dan otomatis disetujui (Auto-approved).',
+          'order_id': 99,
+          'order_number': 'M21-20261219-NEW1',
+        }),
+        201,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    } else if (options.path.endsWith('/orders')) {
+      body = {'data': _orders};
+    }
+
+    return ResponseBody.fromString(
+      jsonEncode(body),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+Widget _wrapWithProviders(
+  Widget child, {
+  Size size = const Size(390, 844),
+  double textScale = 1.0,
+  Future<Position?> Function()? positionFetcher,
+  List<Map<String, dynamic>>? mockOrders,
+  List<Map<String, dynamic>>? mockProducts,
+  ThemeProvider? themeProvider,
+}) {
+  final apiClient = ApiClient();
+  apiClient.dio.httpClientAdapter = _MockApiAdapter(
+    initialOrders: mockOrders,
+    initialProducts: mockProducts,
+  );
+  final activeThemeProvider = themeProvider ?? ThemeProvider();
+
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider.value(value: activeThemeProvider),
+      ChangeNotifierProvider(create: (_) => AuthProvider(apiClient)),
+      ChangeNotifierProvider(create: (_) => StoreProvider(apiClient)),
+      ChangeNotifierProvider(create: (_) => VisitProvider(apiClient, positionFetcher: positionFetcher)),
+      ChangeNotifierProvider(create: (_) => OrderProvider(apiClient)),
+    ],
+    child: Consumer<ThemeProvider>(
+      builder: (context, tp, _) {
+        return MaterialApp(
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: tp.themeMode,
+          builder: (context, appChild) {
+            return KeyedSubtree(
+              key: ValueKey<bool>(tp.isDarkMode),
+              child: appChild ?? const SizedBox.shrink(),
+            );
+          },
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: size,
+              textScaler: TextScaler.linear(textScale),
+            ),
+            child: child,
+          ),
+        );
+      },
+    ),
+  );
+}
+
+void main() {
+  setUpAll(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  final sampleStore = StoreModel(
+    id: 1,
+    userId: 2,
+    storeName: 'Toko Sembako Berkah Malioboro',
+    ownerName: 'Bapak H. Ahmad Susanto',
+    phoneNumber: '081234567890',
+    address: 'Jl. Malioboro No. 45, Kota Yogyakarta',
+    latitude: -7.792842,
+    longitude: 110.365842,
+  );
+
+  for (final viewport in [
+    const Size(360, 780),
+    const Size(600, 960),
+    const Size(1024, 768),
+  ]) {
+    testWidgets('LoginScreen & ServerConfigDialog render cleanly at ${viewport.width}x${viewport.height}', (tester) async {
+      tester.view.physicalSize = viewport;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(_wrapWithProviders(const LoginScreen(), size: viewport));
+      await tester.pumpAndSettle();
+
+      expect(find.text('M21 Sales App'), findsOneWidget);
+      expect(find.text('Masuk ke Sistem'), findsOneWidget);
+
+      await tester.tap(find.text('Admin'));
+      await tester.pump();
+      expect(find.text('admin'), findsOneWidget);
+    });
+
+    testWidgets('SalesHomeScreen populated stores render cleanly at ${viewport.width}x${viewport.height}', (tester) async {
+      tester.view.physicalSize = viewport;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(_wrapWithProviders(const SalesHomeScreen(), size: viewport));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Toko Sembako Berkah Malioboro'), findsOneWidget);
+
+      final isWide = viewport.width >= 760;
+      final navFinder = find.byType(isWide ? NavigationRail : NavigationBar);
+      final pesananNav = find.descendant(of: navFinder, matching: find.text('Pesanan'));
+      final tagihanNav = find.descendant(of: navFinder, matching: find.text('Tagihan'));
+      if (isWide) {
+        expect(tester.getCenter(pesananNav).dy, lessThan(tester.getCenter(tagihanNav).dy));
+      } else {
+        expect(tester.getCenter(pesananNav).dx, lessThan(tester.getCenter(tagihanNav).dx));
+      }
+
+      await tester.tap(pesananNav);
+      await tester.pumpAndSettle();
+      expect(find.text('Riwayat Pesanan'), findsOneWidget);
+
+      await tester.tap(tagihanNav);
+      await tester.pumpAndSettle();
+      expect(find.text('Penagihan & Jatuh Tempo'), findsOneWidget);
+    });
+
+    testWidgets('AdminHomeScreen populated dashboard renders cleanly at ${viewport.width}x${viewport.height}', (tester) async {
+      tester.view.physicalSize = viewport;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(_wrapWithProviders(const AdminHomeScreen(), size: viewport));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Total Omzet Aktif'), findsOneWidget);
+      expect(find.text('1 Jatuh Tempo'), findsOneWidget);
+    });
+
+    testWidgets('CreateOrderScreen renders cleanly at ${viewport.width}x${viewport.height}', (tester) async {
+      tester.view.physicalSize = viewport;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(_wrapWithProviders(CreateOrderScreen(store: sampleStore), size: viewport));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kopi M21 Signature Blend'), findsOneWidget);
+      expect(find.text('Pilih Pembayaran'), findsOneWidget);
+    });
+
+    testWidgets('OrderListScreen & AddStoreScreen render cleanly at ${viewport.width}x${viewport.height}', (tester) async {
+      tester.view.physicalSize = viewport;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(_wrapWithProviders(const OrderListScreen(), size: viewport));
+      await tester.pumpAndSettle();
+      expect(find.text('Toko Sembako Berkah Malioboro'), findsOneWidget);
+
+      await tester.pumpWidget(_wrapWithProviders(const AddStoreScreen(), size: viewport));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Pendaftaran Toko Baru'), findsOneWidget);
+      expect(find.text('3. Alamat & Titik Lokasi Toko'), findsOneWidget);
+      expect(find.text('Pilih Titik & Alamat di Peta'), findsOneWidget);
+    });
+
+    testWidgets('CollectionsScreen renders cleanly at ${viewport.width}x${viewport.height}', (tester) async {
+      tester.view.physicalSize = viewport;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(_wrapWithProviders(const CollectionsScreen(), size: viewport));
+      await tester.pumpAndSettle();
+      expect(find.text('Penagihan & Jatuh Tempo'), findsOneWidget);
+      expect(find.text('Total Tagihan Overdue'), findsOneWidget);
+      expect(find.text('Toko Sembako Berkah Malioboro'), findsOneWidget);
+    });
+  }
+
+  final zoomScreens = <String, Widget>{
+    'LoginScreen': const LoginScreen(),
+    'StoreListScreen': const StoreListScreen(),
+    'CollectionsScreen': const CollectionsScreen(),
+    'OrderListScreen': const OrderListScreen(),
+    'AdminHomeScreen': const AdminHomeScreen(),
+    'CreateOrderScreen': CreateOrderScreen(store: sampleStore),
+    'AddStoreScreen': const AddStoreScreen(),
+    'ServerConfigDialog': const ServerConfigDialog(),
+    'MapLocationPickerScreen': MapLocationPickerScreen(
+      initialLatitude: -7.7956,
+      initialLongitude: 110.3695,
+      tileProvider: _OfflineTestTileProvider(),
+      reverseGeocode: (_, _) async => 'Jl. Malioboro No. 45, Yogyakarta',
+    ),
+  };
+
+  for (final entry in zoomScreens.entries) {
+    testWidgets('${entry.key} holds at 200% font scale without overflow', (tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        _wrapWithProviders(entry.value, size: const Size(360, 780), textScale: 2.0),
+      );
+      if (entry.key == 'AddStoreScreen') {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+      } else {
+        await tester.pumpAndSettle();
+      }
+    });
+  }
+
+  testWidgets('Expanded Order cards & populated Cart hold at 200% font scale', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      _wrapWithProviders(const AdminHomeScreen(), size: const Size(360, 780), textScale: 2.0),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('#M21-20261214-TEST1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('#M21-20261214-TEST1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Minta Diskon'), findsOneWidget);
+
+    await tester.pumpWidget(
+      _wrapWithProviders(const OrderListScreen(), size: const Size(360, 780), textScale: 2.0),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('#M21-20261214-TEST1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('#M21-20261214-TEST1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Batalkan Pesanan'), findsOneWidget);
+
+    await tester.pumpWidget(
+      _wrapWithProviders(CreateOrderScreen(store: sampleStore), size: const Size(360, 780), textScale: 2.0),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Pilih').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pilih').first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tambah ke Order'));
+    await tester.pumpAndSettle();
+    expect(find.text('Item Pesanan (1)'), findsOneWidget);
+    expect(find.text('Permintaan diskon aktif'), findsOneWidget);
+  });
+
+  testWidgets('Check-in loading isolates only the tapped store', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final gpsCompleter = Completer<Position?>();
+
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        const StoreListScreen(),
+        size: const Size(390, 844),
+        positionFetcher: () => gpsCompleter.future,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Sebelum check-in: kedua toko binaan menampilkan ikon GPS statis.
+    expect(find.byIcon(Icons.gps_fixed), findsNWidgets(2));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    // Ketuk Check-in pada toko pertama.
+    await tester.tap(find.text('Check-in Kunjungan').first);
+    await tester.pump();
+
+    // Hanya toko pertama yang berputar loading; toko kedua tetap menampilkan ikon GPS.
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byIcon(Icons.gps_fixed), findsOneWidget);
+
+    // Mengetuk toko kedua saat toko pertama masih berjalan tidak menggandakan loading.
+    await tester.drag(find.byType(ListView).first, const Offset(0, -340));
+    await tester.pump();
+    await tester.tap(find.text('Check-in Kunjungan').last);
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byIcon(Icons.gps_fixed), findsOneWidget);
+
+    // Selesaikan lokasi GPS tepat pada toko pertama.
+    gpsCompleter.complete(
+      Position(
+        longitude: 110.365842,
+        latitude: -7.792842,
+        timestamp: DateTime(2026, 12, 14),
+        accuracy: 5,
+        altitude: 0,
+        altitudeAccuracy: 0,
+        heading: 0,
+        headingAccuracy: 0,
+        speed: 0,
+        speedAccuracy: 0,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Kunjungan Aktif'), findsNothing);
+    expect(find.text('Sesi Check-in Aktif'), findsOneWidget);
+    expect(find.text('Batalkan Check-in'), findsOneWidget);
+    expect(find.text('Buat Order'), findsOneWidget);
+    expect(find.byIcon(Icons.gps_fixed), findsOneWidget);
+
+    // Uji batalkan check-in melalui tombol kartu dan konfirmasi dialog.
+    await tester.ensureVisible(find.text('Batalkan Check-in'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Batalkan Check-in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Batalkan Check-in?'), findsOneWidget);
+
+    await tester.tap(find.text('Ya, Batalkan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kunjungan Aktif'), findsNothing);
+    expect(find.text('Sesi Check-in Aktif'), findsNothing);
+    expect(find.byIcon(Icons.gps_fixed), findsNWidgets(2));
+  });
+
+  testWidgets('Checked-in StoreListScreen holds at 200% font scale without overflow', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        const StoreListScreen(),
+        size: const Size(360, 780),
+        textScale: 2.0,
+        positionFetcher: () async => Position(
+          longitude: 110.365842,
+          latitude: -7.792842,
+          timestamp: DateTime(2026, 12, 14),
+          accuracy: 5,
+          altitude: 0,
+          altitudeAccuracy: 0,
+          heading: 0,
+          headingAccuracy: 0,
+          speed: 0,
+          speedAccuracy: 0,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Check-in Kunjungan').first,
+      150,
+      scrollable: find.byType(Scrollable).at(1),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Check-in Kunjungan').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sesi Check-in Aktif'), findsOneWidget);
+    expect(find.text('Batalkan Check-in'), findsOneWidget);
+    expect(find.text('Kunjungan Aktif'), findsNothing);
+  });
+
+  test('MapLocationPickerScreen.formatNominatimAddress builds clean Indonesian address', () {
+    final formatted = MapLocationPickerScreen.formatNominatimAddress({
+      'address': {
+        'road': 'Jl. Kaliurang',
+        'house_number': '12',
+        'village': 'Sinduadi',
+        'city_district': 'Mlati',
+        'county': 'Sleman',
+        'state': 'Daerah Istimewa Yogyakarta',
+      },
+      'display_name': 'Full fallback string',
+    });
+    expect(
+      formatted,
+      'Jl. Kaliurang No. 12, Sinduadi, Mlati, Sleman, Daerah Istimewa Yogyakarta',
+    );
+
+    final detailed = MapLocationPickerScreen.formatNominatimAddress({
+      'name': 'Ruko Tanjung',
+      'address': {
+        'road': 'Jalan Tanjung',
+        'house_number': '14B',
+        'hamlet': 'Karangkajen',
+        'suburb': 'Sorosutan',
+        'city_district': 'Umbulharjo',
+        'city': 'Kota Yogyakarta',
+        'state': 'Daerah Istimewa Yogyakarta',
+        'postcode': '55162',
+      },
+    });
+    expect(
+      detailed,
+      'Ruko Tanjung, Jalan Tanjung No. 14B, Karangkajen, Sorosutan, Umbulharjo, Kota Yogyakarta, Daerah Istimewa Yogyakarta 55162',
+    );
+
+    expect(
+      AddStoreScreen.composeFullAddress(
+        'Jalan Tanjung, Sorosutan, Umbulharjo, Kota Yogyakarta 55162',
+        'No. 14B, RT 03/RW 02',
+      ),
+      'Jalan Tanjung, No. 14B, RT 03/RW 02, Sorosutan, Umbulharjo, Kota Yogyakarta 55162',
+    );
+    expect(
+      AddStoreScreen.composeFullAddress('Jl. Kaliurang KM 6', 'Depan Masjid'),
+      'Jl. Kaliurang KM 6, Depan Masjid',
+    );
+  });
+
+  testWidgets('AddStoreScreen map picker fills address and coordinates', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        AddStoreScreen(
+          positionFetcher: () async => Position(
+            longitude: 110.3695,
+            latitude: -7.7956,
+            timestamp: DateTime(2026, 12, 14),
+            accuracy: 5,
+            altitude: 0,
+            altitudeAccuracy: 0,
+            heading: 0,
+            headingAccuracy: 0,
+            speed: 0,
+            speedAccuracy: 0,
+          ),
+          mapTileProvider: _OfflineTestTileProvider(),
+          mapReverseGeocode: (lat, lon) async =>
+              'Jl. Kaliurang KM 6, Sinduadi, Sleman, DIY',
+        ),
+        size: const Size(390, 844),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Pilih Titik & Alamat di Peta'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pilih Titik & Alamat di Peta'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tentukan Titik Toko'), findsOneWidget);
+    expect(find.text('Jl. Kaliurang KM 6, Sinduadi, Sleman, DIY'), findsOneWidget);
+
+    // Ketuk pada area peta untuk menggeser titik pin lalu konfirmasi.
+    await tester.tap(find.byType(FlutterMap));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gunakan Titik & Alamat Ini'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Jl. Kaliurang KM 6, Sinduadi, Sleman, DIY'), findsOneWidget);
+    expect(find.text('Detail Alamat / Patokan (Opsional)'), findsOneWidget);
+    expect(
+      find.text('Titik dipilih melalui peta (alamat dapat disesuaikan)'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('AddStoreScreen Gunakan GPS auto-fills complete address and coordinates', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        AddStoreScreen(
+          positionFetcher: () async => Position(
+            longitude: 110.3658420,
+            latitude: -7.7928420,
+            timestamp: DateTime(2026, 12, 19),
+            accuracy: 5,
+            altitude: 0,
+            altitudeAccuracy: 0,
+            heading: 0,
+            headingAccuracy: 0,
+            speed: 0,
+            speedAccuracy: 0,
+          ),
+          mapReverseGeocode: (lat, lon) async =>
+              'Jl. Malioboro No. 45, Sosromenduran, Gedong Tengen, Kota Yogyakarta, Daerah Istimewa Yogyakarta 55271',
+        ),
+        size: const Size(390, 844),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Gunakan GPS'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gunakan GPS'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Jl. Malioboro No. 45, Sosromenduran, Gedong Tengen, Kota Yogyakarta, Daerah Istimewa Yogyakarta 55271',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('-7.7928420'), findsOneWidget);
+    expect(find.text('110.3658420'), findsOneWidget);
+    expect(
+      find.text('Alamat & GPS diisi otomatis (dapat diubah)'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('CreateOrderScreen filters products by name and resets empty search', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      _wrapWithProviders(CreateOrderScreen(store: sampleStore), size: const Size(390, 844)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('2 produk'), findsOneWidget);
+    expect(find.text('Kopi M21 Signature Blend'), findsOneWidget);
+    expect(find.text('Teh Celup M21 Melati'), findsOneWidget);
+    expect(find.textContaining('Pcs:'), findsNothing);
+    expect(find.textContaining(' | Box:'), findsNothing);
+    expect(find.text('Pack'), findsNWidgets(2));
+    expect(find.text('Box'), findsNWidgets(2));
+    expect(
+      tester.getCenter(find.text('Pack').first).dy,
+      lessThan(tester.getCenter(find.text('Box').first).dy),
+    );
+
+    // Pastikan dialog pilih produk hanya menyediakan PACK dan BOX (tanpa PCS).
+    await tester.tap(find.text('Pilih').first);
+    await tester.pumpAndSettle();
+    expect(find.text('PACK'), findsOneWidget);
+    expect(find.text('BOX'), findsOneWidget);
+    expect(find.text('PCS'), findsNothing);
+    expect(find.textContaining('Harga per PACK:'), findsOneWidget);
+    await tester.tap(find.text('Batal'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'teh melati');
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 / 2 produk'), findsOneWidget);
+    expect(find.text('Teh Celup M21 Melati'), findsOneWidget);
+    expect(find.text('Kopi M21 Signature Blend'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'tidak ada');
+    await tester.pumpAndSettle();
+
+    expect(find.text('0 / 2 produk'), findsOneWidget);
+    expect(find.text('Produk tidak ditemukan'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Reset Pencarian'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reset Pencarian'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2 produk'), findsOneWidget);
+    expect(find.text('Kopi M21 Signature Blend'), findsOneWidget);
+    expect(find.text('Teh Celup M21 Melati'), findsOneWidget);
+  });
+
+  testWidgets('CreateOrderScreen requires payment step and explicit payment method before submitting', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    _MockApiAdapter.lastSubmittedPaymentMethod = null;
+
+    await tester.pumpWidget(
+      _wrapWithProviders(CreateOrderScreen(store: sampleStore), size: const Size(390, 844)),
+    );
+    await tester.pumpAndSettle();
+
+    // Tahap 1: tombol utama mengarah ke Pilih Pembayaran, bukan langsung Kirim Pesanan.
+    expect(find.text('Pilih Pembayaran'), findsOneWidget);
+    expect(find.text('Kirim Pesanan'), findsNothing);
+
+    // Tambah 1 produk ke keranjang.
+    await tester.tap(find.text('Pilih').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tambah ke Order'));
+    await tester.pumpAndSettle();
+    expect(find.text('Item Pesanan (1)'), findsOneWidget);
+
+    // Lanjut ke Tahap 2 (Metode Pembayaran); pesanan belum terkirim.
+    await tester.tap(find.text('Pilih Pembayaran'));
+    await tester.pumpAndSettle();
+    expect(find.text('Metode Pembayaran'), findsOneWidget);
+    expect(find.text('Ringkasan Pesanan (1 item)'), findsOneWidget);
+    expect(find.text('Pilih Metode Pembayaran'), findsOneWidget);
+    expect(find.text('Pesanan Berhasil'), findsNothing);
+    expect(_MockApiAdapter.lastSubmittedPaymentMethod, isNull);
+
+    // Menekan Kirim Pesanan sebelum memilih metode ditolak dengan pesan jelas.
+    await tester.tap(find.text('Kirim Pesanan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pilih metode pembayaran terlebih dahulu.'), findsOneWidget);
+    expect(find.text('Pesanan Berhasil'), findsNothing);
+    expect(_MockApiAdapter.lastSubmittedPaymentMethod, isNull);
+
+    // Kembali ke tahap produk menjaga isi keranjang.
+    await tester.tap(find.text('Ubah Produk'));
+    await tester.pumpAndSettle();
+    expect(find.text('Item Pesanan (1)'), findsOneWidget);
+    expect(find.text('Pilih Pembayaran'), findsOneWidget);
+
+    // Tunggu snackbar validasi selesai agar tombol bawah dapat ditekan.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    // Masuk kembali ke Tahap 2, pilih Tempo 14 Hari, lalu kirim pesanan.
+    await tester.tap(find.text('Pilih Pembayaran'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Tempo 14 Hari (Kredit)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tempo 14 Hari (Kredit)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Total (Tempo 14 Hari (Kredit))'), findsOneWidget);
+
+    await tester.tap(find.text('Kirim Pesanan'));
+    await tester.pumpAndSettle();
+    expect(_MockApiAdapter.lastSubmittedPaymentMethod, 'tempo');
+    expect(find.text('Pesanan Berhasil'), findsOneWidget);
+    expect(find.text('Metode: Tempo 14 Hari (Kredit)'), findsOneWidget);
+  });
+
+  testWidgets('CreateOrderScreen payment step holds at 200% font scale without overflow', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        CreateOrderScreen(store: sampleStore),
+        size: const Size(360, 780),
+        textScale: 2.0,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Pilih').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pilih').first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Tambah ke Order'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tambah ke Order'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Pilih Pembayaran'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pilih Metode Pembayaran'), findsOneWidget);
+    expect(find.text('Kirim Pesanan'), findsOneWidget);
+  });
+
+  testWidgets('CollectionsScreen filters overdue orders by store and marks bill as paid', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final ordersFixture = [
+      {
+        'id': 1,
+        'order_number': 'M21-20261214-TEST1',
+        'user_id': 2,
+        'sales_name': 'Budi Pratama',
+        'store_id': 1,
+        'store_name': 'Toko Sembako Berkah Malioboro',
+        'total_amount': 1040000,
+        'order_status': 'approved',
+        'created_at': '2026-12-01T03:00:00Z',
+        'payment': {
+          'id': 1,
+          'order_id': 1,
+          'payment_method': 'tempo',
+          'payment_status': 'overdue',
+          'paid_amount': 0,
+          'remaining_amount': 1040000,
+          'due_date': '2026-12-05',
+          'is_overdue': true,
+        },
+        'items': [
+          {
+            'id': 1,
+            'product_id': 1,
+            'product_name': 'Kopi M21 Signature Blend',
+            'unit': 'box',
+            'quantity': 2,
+            'unit_price': 520000,
+            'is_discount_requested': false,
+            'discount_percentage': 0,
+            'discount_amount': 0,
+            'subtotal': 1040000,
+          },
+        ],
+      },
+      {
+        'id': 2,
+        'order_number': 'M21-20261214-TEST2',
+        'user_id': 2,
+        'sales_name': 'Budi Pratama',
+        'store_id': 3,
+        'store_name': 'Warung Pojok Kaliurang',
+        'total_amount': 300000,
+        'order_status': 'approved',
+        'created_at': '2026-12-02T03:00:00Z',
+        'payment': {
+          'id': 2,
+          'order_id': 2,
+          'payment_method': 'tempo',
+          'payment_status': 'overdue',
+          'due_date': '2026-12-06',
+          'is_overdue': true,
+        },
+        'items': [
+          {
+            'id': 2,
+            'product_id': 2,
+            'product_name': 'Teh Celup M21 Melati',
+            'unit': 'box',
+            'quantity': 1,
+            'unit_price': 300000,
+            'is_discount_requested': false,
+            'discount_percentage': 0,
+            'discount_amount': 0,
+            'subtotal': 300000,
+          },
+        ],
+      },
+      {
+        'id': 3,
+        'order_number': 'M21-20261214-TEMP1',
+        'user_id': 2,
+        'sales_name': 'Budi Pratama',
+        'store_id': 1,
+        'store_name': 'Toko Sembako Berkah Malioboro',
+        'total_amount': 140000,
+        'order_status': 'approved',
+        'created_at': '2026-12-14T03:00:00Z',
+        'payment': {
+          'id': 3,
+          'order_id': 3,
+          'payment_method': 'tempo',
+          'payment_status': 'pending',
+          'due_date': '2026-12-30',
+          'is_overdue': false,
+        },
+        'items': [],
+      },
+    ];
+
+    await tester.pumpWidget(
+      _wrapWithProviders(const CollectionsScreen(), size: const Size(390, 844), mockOrders: ordersFixture),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Overdue (2)'), findsOneWidget);
+    expect(find.text('Tempo Aktif (1)'), findsOneWidget);
+    expect(find.text('Lunas (0)'), findsOneWidget);
+    expect(find.text('Semua Toko (2)'), findsOneWidget);
+    expect(find.text('Toko Sembako Berkah Malioboro (1)'), findsOneWidget);
+    expect(find.text('Warung Pojok Kaliurang (1)'), findsOneWidget);
+    expect(find.textContaining('#M21-20261214-TEST1'), findsOneWidget);
+    expect(find.textContaining('#M21-20261214-TEST2'), findsOneWidget);
+
+    // Filter per toko
+    await tester.ensureVisible(find.text('Warung Pojok Kaliurang (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Warung Pojok Kaliurang (1)'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('#M21-20261214-TEST2'), findsOneWidget);
+    expect(find.textContaining('#M21-20261214-TEST1'), findsNothing);
+
+    // Reset ke semua toko lalu cari berdasarkan nomor nota
+    await tester.ensureVisible(find.text('Semua Toko (2)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Semua Toko (2)'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'TEST1');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('#M21-20261214-TEST1'), findsOneWidget);
+    expect(find.textContaining('#M21-20261214-TEST2'), findsNothing);
+
+    // Expand rincian item lalu cicil Rp 500.000 pada tagihan TEST1 (Rp 1.040.000 -> sisa Rp 540.000)
+    await tester.ensureVisible(find.text('Lihat rincian (1 item)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lihat rincian (1 item)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kopi M21 Signature Blend'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Bayar / Cicil'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bayar / Cicil'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pembayaran & Cicilan'), findsOneWidget);
+    await tester.tap(find.text('Cicil Sebagian'));
+    await tester.pumpAndSettle();
+
+    final amountField = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    ).first;
+    // Simulasi typo kurang satu nol (50.000 dari 1.040.000) -> auto-format, terbilang, & peringatan <10% muncul
+    await tester.enterText(amountField, '50000');
+    await tester.pumpAndSettle();
+    expect(find.text('50.000'), findsOneWidget);
+    expect(find.text('Terbilang: Lima puluh ribu rupiah'), findsOneWidget);
+    expect(
+      find.text('Nominal di bawah 10% sisa tagihan. Pastikan jumlah angka nol sudah benar.'),
+      findsOneWidget,
+    );
+
+    // Perbaiki ke nominal yang benar (500.000)
+    await tester.enterText(amountField, '500000');
+    await tester.pumpAndSettle();
+    expect(find.text('500.000'), findsOneWidget);
+    expect(find.text('Terbilang: Lima ratus ribu rupiah'), findsOneWidget);
+    expect(
+      find.text('Nominal di bawah 10% sisa tagihan. Pastikan jumlah angka nol sudah benar.'),
+      findsNothing,
+    );
+    expect(find.text('Sisa hutang setelah cicilan: Rp 540.000'), findsOneWidget);
+
+    // Uji dialog konfirmasi tahap 2: Periksa Ulang kembali ke form tanpa menyimpan
+    await tester.tap(
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('Simpan Cicilan')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Pastikan Nominal Benar'), findsOneWidget);
+    expect(find.text('Lima ratus ribu rupiah'), findsOneWidget);
+    await tester.tap(find.text('Periksa Ulang'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pembayaran & Cicilan'), findsOneWidget);
+
+    // Konfirmasi simpan cicilan
+    await tester.tap(
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('Simpan Cicilan')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ya, Nominal Benar'));
+    await tester.pumpAndSettle();
+
+    // Setelah dicicil Rp 500.000, tagihan masih overdue dengan sisa Rp 540.000
+    expect(find.text('Overdue (2)'), findsOneWidget);
+    expect(find.text('Lunas (0)'), findsOneWidget);
+    expect(find.text('Terbayar: Rp 500.000'), findsOneWidget);
+    expect(find.text('Sisa Tagihan'), findsOneWidget);
+    expect(find.text('Rp 540.000'), findsOneWidget);
+
+    // Tunggu snackbar cicilan selesai, lalu lunasi sisa Rp 540.000
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Bayar / Cicil'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bayar / Cicil'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sisa Tagihan Saat Ini'), findsOneWidget);
+    expect(find.text('540.000'), findsOneWidget);
+    expect(find.text('Terbilang: Lima ratus empat puluh ribu rupiah'), findsOneWidget);
+    expect(find.text('Tagihan akan berstatus LUNAS (Sisa Rp 0).'), findsOneWidget);
+    await tester.ensureVisible(find.text('Transfer BRI'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transfer BRI'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unggah Bukti Transfer (Opsional)'), findsOneWidget);
+    await tester.tap(find.text('Tunai (Cash)'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('Tandai Lunas')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Pastikan Nominal Benar'), findsOneWidget);
+    await tester.tap(find.text('Ya, Nominal Benar'));
+    await tester.pumpAndSettle();
+
+    // Hapus filter pencarian agar sisa tagihan terlihat
+    await tester.ensureVisible(find.byTooltip('Hapus pencarian'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Hapus pencarian'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Overdue (1)'), findsOneWidget);
+    expect(find.text('Lunas (1)'), findsOneWidget);
+    expect(find.textContaining('#M21-20261214-TEST2'), findsOneWidget);
+
+    // Tunggu snackbar pelunasan pertama selesai sebelum melunasi tagihan kedua
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    // Lunasi tagihan kedua
+    await tester.ensureVisible(find.text('Bayar / Cicil'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bayar / Cicil'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('Tandai Lunas')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ya, Nominal Benar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Overdue (0)'), findsOneWidget);
+    expect(find.text('Lunas (2)'), findsOneWidget);
+    expect(find.text('Tidak Ada Tagihan Overdue'), findsOneWidget);
+    expect(find.text('Tidak ada tagihan overdue'), findsOneWidget);
+
+    // Periksa tab Lunas
+    await tester.ensureVisible(find.text('Lunas (2)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lunas (2)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sudah Lunas'), findsNWidgets(2));
+  });
+
+  testWidgets('StoreListScreen shows compact debt strip only for stores with unpaid bills', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final debtOrders = [
+      {
+        'id': 10,
+        'order_number': 'M21-20261214-OVD1',
+        'user_id': 2,
+        'sales_name': 'Budi Pratama',
+        'store_id': 1,
+        'store_name': 'Toko Sembako Berkah Malioboro',
+        'total_amount': 1040000,
+        'order_status': 'approved',
+        'created_at': '2026-12-01T03:00:00Z',
+        'payment': {
+          'id': 10,
+          'order_id': 10,
+          'payment_method': 'tempo',
+          'payment_status': 'overdue',
+          'paid_amount': 500000,
+          'remaining_amount': 540000,
+          'due_date': '2026-12-05',
+          'is_overdue': true,
+        },
+        'items': [],
+      },
+      {
+        'id': 11,
+        'order_number': 'M21-20261218-TMP1',
+        'user_id': 2,
+        'sales_name': 'Budi Pratama',
+        'store_id': 3,
+        'store_name': 'Warung Pojok Kaliurang',
+        'total_amount': 300000,
+        'order_status': 'approved',
+        'created_at': '2026-12-18T03:00:00Z',
+        'payment': {
+          'id': 11,
+          'order_id': 11,
+          'payment_method': 'tempo',
+          'payment_status': 'pending',
+          'paid_amount': 0,
+          'remaining_amount': 300000,
+          'due_date': '2027-01-01',
+          'is_overdue': false,
+        },
+        'items': [],
+      },
+    ];
+
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        const StoreListScreen(),
+        size: const Size(390, 844),
+        mockOrders: debtOrders,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Overdue (1 nota)'), findsOneWidget);
+    expect(find.text('Sisa Rp 540.000'), findsOneWidget);
+    expect(find.text('Tempo Aktif (1 nota)'), findsOneWidget);
+    expect(find.text('Sisa Rp 300.000'), findsOneWidget);
+
+    // Jika semua tagihan sudah lunas, strip hutang tidak tampil.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        const StoreListScreen(),
+        size: const Size(390, 844),
+        mockOrders: const [],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Overdue ('), findsNothing);
+    expect(find.textContaining('Tempo Aktif ('), findsNothing);
+  });
+
+  testWidgets('OrderListScreen shows installment progress on card and guards cancellation for paid orders', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final ordersFixture = [
+      {
+        'id': 20,
+        'order_number': 'M21-20261219-CICIL1',
+        'user_id': 2,
+        'sales_name': 'Budi Pratama',
+        'store_id': 1,
+        'store_name': 'Toko Sembako Berkah Malioboro',
+        'total_amount': 1040000,
+        'order_status': 'approved',
+        'created_at': '2026-12-15T03:00:00Z',
+        'payment': {
+          'id': 20,
+          'order_id': 20,
+          'payment_method': 'tempo',
+          'payment_status': 'pending',
+          'paid_amount': 500000,
+          'remaining_amount': 540000,
+          'due_date': '2026-12-29',
+          'is_overdue': false,
+        },
+        'items': [],
+      },
+      {
+        'id': 21,
+        'order_number': 'M21-20261219-PAID1',
+        'user_id': 2,
+        'sales_name': 'Budi Pratama',
+        'store_id': 3,
+        'store_name': 'Warung Pojok Kaliurang',
+        'total_amount': 300000,
+        'order_status': 'approved',
+        'created_at': '2026-12-16T03:00:00Z',
+        'payment': {
+          'id': 21,
+          'order_id': 21,
+          'payment_method': 'tempo',
+          'payment_status': 'paid',
+          'paid_amount': 300000,
+          'remaining_amount': 0,
+          'due_date': '2026-12-30',
+          'is_overdue': false,
+        },
+        'items': [],
+      },
+      {
+        'id': 22,
+        'order_number': 'M21-20261219-UNPAID1',
+        'user_id': 2,
+        'sales_name': 'Budi Pratama',
+        'store_id': 1,
+        'store_name': 'Toko Sembako Berkah Malioboro',
+        'total_amount': 140000,
+        'order_status': 'approved',
+        'created_at': '2026-12-19T03:00:00Z',
+        'payment': {
+          'id': 22,
+          'order_id': 22,
+          'payment_method': 'tempo',
+          'payment_status': 'pending',
+          'paid_amount': 0,
+          'remaining_amount': 140000,
+          'due_date': '2027-01-02',
+          'is_overdue': false,
+        },
+        'items': [],
+      },
+    ];
+
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        const OrderListScreen(),
+        size: const Size(390, 844),
+        mockOrders: ordersFixture,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Sebelum kartu dibuka: status CICILAN, nominal dicicil & sisa, serta badge LUNAS langsung terlihat.
+    expect(find.text('CICILAN'), findsOneWidget);
+    expect(find.text('Dicicil Rp 500.000'), findsOneWidget);
+    expect(find.text('Sisa Rp 540.000'), findsOneWidget);
+    expect(find.text('LUNAS'), findsOneWidget);
+
+    // Buka kartu cicilan: status pembayaran jelas dan tombol Batalkan Pesanan disembunyikan.
+    await tester.tap(find.text('#M21-20261219-CICIL1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Status Pembayaran: Cicilan (Belum Lunas)'), findsOneWidget);
+    expect(
+      find.text('Pesanan yang sudah dibayar atau dicicil tidak dapat dibatalkan.'),
+      findsOneWidget,
+    );
+    expect(find.text('Batalkan Pesanan'), findsNothing);
+
+    // Buka kartu yang belum dibayar sama sekali: tombol Batalkan Pesanan tetap tersedia.
+    await tester.ensureVisible(find.text('#M21-20261219-UNPAID1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('#M21-20261219-UNPAID1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Status Pembayaran: Belum Lunas (Tempo)'), findsOneWidget);
+    expect(find.text('Batalkan Pesanan'), findsOneWidget);
+
+    // Pastikan tetap tanpa overflow di skala teks 200%.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        const OrderListScreen(),
+        size: const Size(360, 780),
+        textScale: 2.0,
+        mockOrders: ordersFixture,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Dicicil Rp 500.000'), findsOneWidget);
+  });
+
+  testWidgets('SalesHomeScreen jumps from store debt strip directly to filtered Tagihan and shows clean Profil', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(_wrapWithProviders(const SalesHomeScreen(), size: const Size(390, 844)));
+    await tester.pumpAndSettle();
+
+    // Filter Ada Tagihan pada tab Toko menampilkan hanya toko yang memiliki hutang.
+    await tester.tap(find.text('Ada Tagihan (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Toko Sembako Berkah Malioboro'), findsOneWidget);
+    expect(find.text('Warung Pojok Kaliurang'), findsNothing);
+
+    // Mengetuk strip Overdue pada kartu toko langsung melompat ke tab Tagihan terfilter toko tersebut.
+    await tester.ensureVisible(find.text('Overdue (1 nota)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Overdue (1 nota)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Penagihan & Jatuh Tempo'), findsOneWidget);
+    expect(find.textContaining('#M21-20261214-TEST1'), findsOneWidget);
+
+    // Tab Profil bebas istilah teknis dan menampilkan ringkasan sales.
+    await tester.tap(find.text('Profil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Profil Sales'), findsOneWidget);
+    expect(find.text('Aktif & Terhubung'), findsOneWidget);
+    expect(find.textContaining('Token Sanctum'), findsNothing);
+  });
+
+  testWidgets('ThemeToggleButton and Profil switch toggle Light/Dark mode cleanly and persist', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    SharedPreferences.setMockInitialValues({});
+    AppColors.setDarkMode(false);
+    addTearDown(() {
+      AppColors.setDarkMode(false);
+      tester.view.resetPhysicalSize();
+    });
+
+    final themeProvider = ThemeProvider();
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        const LoginScreen(),
+        size: const Size(390, 844),
+        themeProvider: themeProvider,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(themeProvider.isDarkMode, isFalse);
+    expect(AppColors.isDarkMode, isFalse);
+    expect(find.byTooltip('Ganti ke Tema Gelap'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Ganti ke Tema Gelap'));
+    await tester.pumpAndSettle();
+
+    expect(themeProvider.isDarkMode, isTrue);
+    expect(AppColors.isDarkMode, isTrue);
+    expect(find.byTooltip('Ganti ke Tema Terang'), findsOneWidget);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('m21_theme_mode'), 'dark');
+
+    // Render SalesHomeScreen dalam Dark Mode pada 200% text scale tanpa overflow.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        const SalesHomeScreen(),
+        size: const Size(390, 844),
+        textScale: 2.0,
+        themeProvider: themeProvider,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Ganti ke Tema Terang'), findsOneWidget);
+
+    // Cek switch Tema Tampilan pada tab Profil dan kembali ke tema terang.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        const SalesHomeScreen(),
+        size: const Size(390, 844),
+        themeProvider: themeProvider,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Profil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tema Tampilan'), findsOneWidget);
+    expect(find.text('Mode Gelap aktif'), findsOneWidget);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(themeProvider.isDarkMode, isFalse);
+    expect(AppColors.isDarkMode, isFalse);
+    expect(find.text('Mode Terang aktif'), findsOneWidget);
+    expect(prefs.getString('m21_theme_mode'), 'light');
+  });
+
+  testWidgets('CreateOrderScreen handles Box-only imported products and SKU search safely', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final boxOnlyProducts = [
+      {
+        'id': 10,
+        'product_name': 'JOOYNORI RUMPUT LAUT ORIGINAL_5X13_4GR',
+        'description': 'Kode: JGJ-JRLO | Principle: JOOY NORI RUMPUT LAUT | Kategori: FOOD',
+        'price_pcs': 0,
+        'price_pack': 0,
+        'price_box': 105000,
+        'is_active': true,
+      },
+      {
+        'id': 11,
+        'product_name': 'MR. PANDA KACANG_500',
+        'description': 'Kode: JGJ-MRPK500 | Principle: CV. BINTANG WALLET | Kategori: FOOD',
+        'price_pcs': 0,
+        'price_pack': 0,
+        'price_box': 43500,
+        'is_active': true,
+      },
+    ];
+
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        CreateOrderScreen(store: sampleStore),
+        size: const Size(390, 844),
+        mockProducts: boxOnlyProducts,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Pencarian berdasarkan kode SKU di deskripsi bekerja
+    await tester.enterText(find.byType(TextField).first, 'JGJ-JRLO');
+    await tester.pumpAndSettle();
+    expect(find.text('JOOYNORI RUMPUT LAUT ORIGINAL_5X13_4GR'), findsOneWidget);
+    expect(find.text('MR. PANDA KACANG_500'), findsNothing);
+    expect(find.text('Pack'), findsNothing);
+    expect(find.text('Box'), findsOneWidget);
+
+    // Dialog tambah produk otomatis memilih BOX dan tidak menawarkan PACK Rp 0
+    await tester.tap(find.text('Pilih'));
+    await tester.pumpAndSettle();
+    expect(find.text('BOX'), findsOneWidget);
+    expect(find.text('PACK'), findsNothing);
+    expect(find.text('Harga per BOX: Rp 105.000'), findsOneWidget);
+  });
+
+  test('CurrencyFormatter formats thousands and Indonesian terbilang accurately', () {
+    expect(CurrencyFormatter.formatDigits(50000), '50.000');
+    expect(CurrencyFormatter.formatDigits(500000), '500.000');
+    expect(CurrencyFormatter.formatDigits(1040000), '1.040.000');
+    expect(CurrencyFormatter.toIndonesianWords(0), 'Nol rupiah');
+    expect(CurrencyFormatter.toIndonesianWords(100), 'Seratus rupiah');
+    expect(CurrencyFormatter.toIndonesianWords(1000), 'Seribu rupiah');
+    expect(CurrencyFormatter.toIndonesianWords(11000), 'Sebelas ribu rupiah');
+    expect(CurrencyFormatter.toIndonesianWords(50000), 'Lima puluh ribu rupiah');
+    expect(CurrencyFormatter.toIndonesianWords(500000), 'Lima ratus ribu rupiah');
+    expect(CurrencyFormatter.toIndonesianWords(540000), 'Lima ratus empat puluh ribu rupiah');
+    expect(CurrencyFormatter.toIndonesianWords(1040000), 'Satu juta empat puluh ribu rupiah');
+  });
+
+  test('ApiEndpoints.originFor handles HTTPS cloud domains and local LAN IPs cleanly', () {
+    expect(ApiEndpoints.originFor('https://m21-sales-trial.onrender.com/'), 'https://m21-sales-trial.onrender.com');
+    expect(ApiEndpoints.originFor('https://m21-sales-trial.onrender.com/admin'), 'https://m21-sales-trial.onrender.com');
+    expect(ApiEndpoints.originFor('m21-sales-trial.onrender.com'), 'https://m21-sales-trial.onrender.com');
+    expect(ApiEndpoints.originFor('192.168.1.9'), 'http://192.168.1.9:8000');
+    expect(ApiEndpoints.originFor('127.0.0.1:8000'), 'http://127.0.0.1:8000');
+  });
+}

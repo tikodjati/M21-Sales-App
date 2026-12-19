@@ -8,18 +8,33 @@ class ApiEndpoints {
   static const String _prefLastWifiHostKey = 'last_working_wifi_host';
   static const int serverPort = 8000;
 
-  static String _host = '10.0.2.2';
+  /// Opsional: URL server cloud saat build APK Release, misal:
+  /// flutter build apk --release --dart-define=API_BASE_URL=https://m21-sales-trial.onrender.com
+  static const String compiledBaseUrl = String.fromEnvironment('API_BASE_URL');
+
+  static String _host = compiledBaseUrl.trim().isNotEmpty
+      ? normalizeHostInput(compiledBaseUrl)
+      : '10.0.2.2';
 
   /// Notifier agar UI dapat menampilkan status alamat server terkini secara reaktif.
   static final ValueNotifier<String> hostNotifier = ValueNotifier<String>(_host);
 
   /// Mendeteksi host backend secara otomatis:
+  /// - Cloud HTTPS (via --dart-define=API_BASE_URL atau URL kustom)
   /// - Android Emulator: 10.0.2.2
   /// - Tablet USB Reverse / Windows Desktop: 127.0.0.1
   /// - Tablet via Wi-Fi / Hotspot LAN: scan otomatis / IP tersimpan
   static String get host => _host;
 
+  static bool get isCloudServer => origin.startsWith('https://');
+
+  static String get origin => originFor(_host);
+
   static String get connectionModeLabel {
+    if (isCloudServer) {
+      final parsed = Uri.tryParse(origin);
+      return 'Cloud HTTPS (${parsed?.host ?? origin})';
+    }
     if (_host == '127.0.0.1') return 'USB / Lokal (127.0.0.1)';
     if (_host == '10.0.2.2') return 'Android Emulator (10.0.2.2)';
     return 'Wi-Fi / Hotspot LAN ($_host)';
@@ -30,7 +45,26 @@ class ApiEndpoints {
     hostNotifier.value = newHost;
   }
 
-  /// Mengecek apakah [candidate] dapat dijangkau di port 8000 dan merespons `/up` dari Laravel.
+  /// Mengonversi input host (IP lokal, domain, atau URL https://) menjadi origin bersih tanpa trailing slash.
+  static String originFor(String candidate) {
+    final normalized = normalizeHostInput(candidate);
+    if (normalized.startsWith('https://') || normalized.startsWith('http://')) {
+      return normalized;
+    }
+    // Jika domain publik (mengandung huruf & titik, bukan IPv4), gunakan HTTPS tanpa port :8000
+    final isDomain = RegExp(r'[a-zA-Z]').hasMatch(normalized) &&
+        normalized.contains('.') &&
+        !normalized.contains(':');
+    if (isDomain) {
+      return 'https://$normalized';
+    }
+    if (normalized.contains(':')) {
+      return 'http://$normalized';
+    }
+    return 'http://$normalized:$serverPort';
+  }
+
+  /// Mengecek apakah [candidate] dapat dijangkau dan merespons `/up` dari Laravel.
   static Future<bool> probeHost(
     String candidate, {
     Duration timeout = const Duration(milliseconds: 1800),
@@ -38,11 +72,15 @@ class ApiEndpoints {
     final trimmed = candidate.trim();
     if (trimmed.isEmpty) return false;
 
+    final targetOrigin = originFor(trimmed);
+    final uri = Uri.tryParse('$targetOrigin/up');
+    if (uri == null || !uri.hasAuthority) return false;
+
     final client = HttpClient()
       ..connectionTimeout = timeout
       ..idleTimeout = Duration.zero;
     try {
-      final req = await client.get(trimmed, serverPort, '/up').timeout(timeout);
+      final req = await client.getUrl(uri).timeout(timeout);
       req.headers.set('Connection', 'close');
       final res = await req.close().timeout(timeout);
       await res.drain<void>().timeout(timeout);
@@ -64,21 +102,22 @@ class ApiEndpoints {
     return null;
   }
 
-  /// Menyimpan dan mengaktifkan host kustom secara manual setelah diuji.
+  /// Menyimpan dan mengaktifkan host kustom (IP lokal atau URL https://) secara manual setelah diuji.
   static Future<bool> setCustomHost(String newHost) async {
-    final normalized = _normalizeHostInput(newHost);
+    final normalized = normalizeHostInput(newHost);
     if (normalized.isEmpty) return false;
 
+    final isCloud = originFor(normalized).startsWith('https://');
     final reachable = await probeHost(
       normalized,
-      timeout: const Duration(milliseconds: 1200),
+      timeout: isCloud ? const Duration(seconds: 25) : const Duration(milliseconds: 1500),
     );
     if (!reachable) return false;
 
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefCustomHostKey, normalized);
-      if (normalized != '127.0.0.1' && normalized != '10.0.2.2') {
+      if (!isCloud && normalized != '127.0.0.1' && normalized != '10.0.2.2') {
         await prefs.setString(_prefLastWifiHostKey, normalized);
       }
     } catch (_) {}
@@ -87,51 +126,81 @@ class ApiEndpoints {
     return true;
   }
 
-  /// Menghapus host kustom agar kembali menggunakan deteksi otomatis penuh.
+  /// Menghapus host kustom agar kembali menggunakan default (Cloud build / deteksi otomatis).
   static Future<void> clearCustomHost() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_prefCustomHostKey);
     } catch (_) {}
+    if (compiledBaseUrl.trim().isNotEmpty) {
+      _setHost(normalizeHostInput(compiledBaseUrl));
+    }
   }
 
-  static String _normalizeHostInput(String input) {
+  static String normalizeHostInput(String input) {
     var value = input.trim();
-    value = value.replaceFirst(RegExp(r'^https?://'), '');
-    value = value.split('/').first;
+    if (value.isEmpty) return '';
+
+    // Pertahankan skema https:// atau http:// bila diberikan (mis. URL Render / Cloud)
+    if (value.startsWith('https://') || value.startsWith('http://')) {
+      final parsed = Uri.tryParse(value);
+      if (parsed != null && parsed.hasAuthority) {
+        final hasCustomPort = parsed.hasPort &&
+            !((parsed.scheme == 'https' && parsed.port == 443) ||
+                (parsed.scheme == 'http' && parsed.port == 80));
+        final authority = hasCustomPort ? '${parsed.host}:${parsed.port}' : parsed.host;
+        return '${parsed.scheme}://$authority';
+      }
+      return value.replaceAll(RegExp(r'/+$'), '');
+    }
+
+    // Input domain tanpa skema (mis. m21-sales-trial.onrender.com/admin)
+    value = value.split('/').first.trim();
+    if (RegExp(r'[a-zA-Z]').hasMatch(value) && value.contains('.') && !value.contains(':')) {
+      return 'https://$value';
+    }
+
+    // Input IP lokal (mis. 192.168.1.8:8000 -> 192.168.1.8)
     if (value.contains(':')) {
       value = value.split(':').first;
     }
     return value.trim();
   }
 
-  /// Mendeteksi alamat server backend aktif (USB, Emulator, atau Wi-Fi/Hotspot LAN).
+  /// Mendeteksi alamat server backend aktif (Cloud HTTPS, USB, Emulator, atau Wi-Fi/Hotspot LAN).
   /// Jika [preferWifi] = true, koneksi LAN Wi-Fi dicek terlebih dahulu sebelum USB/Emulator.
   static Future<String?> autoDetectHost({bool preferWifi = false}) async {
-    if (kIsWeb) {
-      _setHost('127.0.0.1');
-      return _host;
-    }
-
     try {
-      if (!Platform.isAndroid) {
-        _setHost('127.0.0.1');
-        return _host;
-      }
-
       final prefs = await SharedPreferences.getInstance();
       final customHost = prefs.getString(_prefCustomHostKey)?.trim();
       final lastWifiHost = prefs.getString(_prefLastWifiHostKey)?.trim();
 
       // 1. Cek host kustom manual terlebih dahulu jika ada
       if (customHost != null && customHost.isNotEmpty) {
-        if (await probeHost(customHost, timeout: const Duration(milliseconds: 1500))) {
-          _setHost(customHost);
+        final normalizedCustom = normalizeHostInput(customHost);
+        if (originFor(normalizedCustom).startsWith('https://')) {
+          _setHost(normalizedCustom);
+          return _host;
+        }
+        if (await probeHost(normalizedCustom, timeout: const Duration(milliseconds: 1500))) {
+          _setHost(normalizedCustom);
           return _host;
         }
       }
 
-      // 2. Cek USB loopback (127.0.0.1) terlebih dahulu karena merespons <50ms
+      // 2. Jika APK dibuild dengan API_BASE_URL cloud (mode trial/produksi), langsung gunakan tanpa scan LAN
+      if (!preferWifi && compiledBaseUrl.trim().isNotEmpty) {
+        final cloud = normalizeHostInput(compiledBaseUrl);
+        _setHost(cloud);
+        return _host;
+      }
+
+      if (kIsWeb || !Platform.isAndroid) {
+        _setHost('127.0.0.1');
+        return _host;
+      }
+
+      // 3. Cek USB loopback (127.0.0.1) terlebih dahulu karena merespons <50ms
       if (!preferWifi) {
         if (await probeHost('127.0.0.1', timeout: const Duration(milliseconds: 450))) {
           _setHost('127.0.0.1');
@@ -139,11 +208,12 @@ class ApiEndpoints {
         }
       }
 
-      // 3. Balapkan kandidat Wi-Fi/Emulator secara paralel: ambil respons valid pertama tanpa menunggu IP mati
+      // 4. Balapkan kandidat Wi-Fi/Emulator secara paralel: ambil respons valid pertama tanpa menunggu IP mati
       final orderedCandidates = <String>{
         if (!preferWifi) '10.0.2.2',
         if (lastWifiHost != null && lastWifiHost.isNotEmpty) lastWifiHost,
         '192.168.137.1', // Default gateway Windows Mobile Hotspot
+        '192.168.1.8',
         '192.168.1.9',
         '192.168.1.19',
       }.toList();
@@ -160,7 +230,7 @@ class ApiEndpoints {
         return _host;
       }
 
-      // 4. Jika belum ditemukan, scan seluruh subnet /24 Wi-Fi aktif perangkat
+      // 5. Jika belum ditemukan, scan seluruh subnet /24 Wi-Fi aktif perangkat
       final discoveredWifiHost = await _scanLocalWifiSubnet();
       if (discoveredWifiHost != null) {
         await prefs.setString(_prefLastWifiHostKey, discoveredWifiHost);
@@ -248,8 +318,8 @@ class ApiEndpoints {
     return null;
   }
 
-  static String get baseUrl => 'http://$host:$serverPort/api';
-  static String get storageUrl => 'http://$host:$serverPort/storage';
+  static String get baseUrl => '$origin/api';
+  static String get storageUrl => '$origin/storage';
 
   // Auth
   static String get login => '$baseUrl/login';
@@ -262,6 +332,7 @@ class ApiEndpoints {
 
   // Visits & Check-in
   static String get checkIn => '$baseUrl/visits/check-in';
+  static String cancelCheckIn(int visitId) => '$baseUrl/visits/$visitId/cancel';
 
   // Products
   static String get products => '$baseUrl/products';
@@ -271,6 +342,7 @@ class ApiEndpoints {
   static String orderDetail(int id) => '$baseUrl/orders/$id';
   static String updateOrder(int id) => '$baseUrl/orders/$id';
   static String cancelOrder(int id) => '$baseUrl/orders/$id/cancel';
+  static String markOrderPaid(int id) => '$baseUrl/orders/$id/mark-paid';
 
   // Bank Account Info
   static const String briAccountNumber = '300601003045505';

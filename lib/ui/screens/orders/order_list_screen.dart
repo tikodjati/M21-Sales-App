@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/order_model.dart';
 import '../../../providers/order_provider.dart';
+import '../../widgets/app_ui_components.dart';
 
 class OrderListScreen extends StatefulWidget {
   const OrderListScreen({super.key});
@@ -13,12 +15,46 @@ class OrderListScreen extends StatefulWidget {
 }
 
 class _OrderListScreenState extends State<OrderListScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  String _selectedFilter = 'all';
+  String _searchQuery = '';
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<OrderProvider>().fetchOrders();
     });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<OrderModel> _ordersByCategory(List<OrderModel> orders, String filter) {
+    switch (filter) {
+      case 'approved':
+        return orders.where((o) => !o.isCancelled).toList();
+      case 'tempo':
+        return orders.where((o) => o.payment?.paymentMethod == 'tempo' && !o.isCancelled).toList();
+      case 'cancelled':
+        return orders.where((o) => o.isCancelled).toList();
+      default:
+        return orders;
+    }
+  }
+
+  List<OrderModel> _applyFilter(List<OrderModel> orders) {
+    final byCategory = _ordersByCategory(orders, _selectedFilter);
+    final q = _searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return byCategory;
+    return byCategory.where((o) {
+      final storeName = (o.storeName ?? '').toLowerCase();
+      final orderNo = o.orderNumber.toLowerCase();
+      return storeName.contains(q) || orderNo.contains(q);
+    }).toList();
   }
 
   void _confirmCancelOrder(OrderModel order) {
@@ -35,15 +71,19 @@ class _OrderListScreenState extends State<OrderListScreen> {
             child: const Text('Kembali'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.danger,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () async {
               Navigator.pop(ctx);
-              final orderProvider = context.read<OrderProvider>();
-              final success = await orderProvider.cancelOrder(order.id);
+              final provider = context.read<OrderProvider>();
+              final success = await provider.cancelOrder(order.id);
               if (!mounted) return;
+
               if (success) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
+                  SnackBar(
                     content: Text('Pesanan berhasil dibatalkan.'),
                     backgroundColor: AppColors.success,
                   ),
@@ -51,7 +91,7 @@ class _OrderListScreenState extends State<OrderListScreen> {
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(orderProvider.errorMessage ?? 'Gagal membatalkan pesanan.'),
+                    content: Text(provider.errorMessage ?? 'Gagal membatalkan pesanan.'),
                     backgroundColor: AppColors.danger,
                   ),
                 );
@@ -64,274 +104,434 @@ class _OrderListScreenState extends State<OrderListScreen> {
     );
   }
 
+  String _paymentStatusLabel(OrderModel order) {
+    final payment = order.payment;
+    if (order.isCancelled) return 'Dibatalkan';
+    if (payment == null) return 'Menunggu Pembayaran';
+    if (payment.isPaid) return 'Lunas';
+    if (payment.isOverdue) {
+      return order.isPartiallyPaid ? 'Overdue (Cicilan)' : 'Overdue (Belum Dibayar)';
+    }
+    if (order.isPartiallyPaid) return 'Cicilan (Belum Lunas)';
+    if (payment.paymentMethod.toLowerCase() == 'tempo') return 'Belum Lunas (Tempo)';
+    return 'Menunggu Verifikasi';
+  }
+
+  Widget _buildOrderCard(OrderModel order) {
+    final payment = order.payment;
+    final isOverdue = payment?.isOverdue ?? false;
+    final isPaid = payment?.isPaid ?? false;
+    final hasReceivedPayment = isPaid || order.paidAmount > 0;
+
+    final String headerBadgeLabel;
+    final IconData headerBadgeIcon;
+    final Color headerBadgeFg;
+    final Color headerBadgeBg;
+
+    if (order.isCancelled) {
+      headerBadgeLabel = 'DIBATALKAN';
+      headerBadgeIcon = Icons.cancel_outlined;
+      headerBadgeFg = AppColors.danger;
+      headerBadgeBg = AppColors.dangerSurface;
+    } else if (isOverdue) {
+      headerBadgeLabel = 'OVERDUE';
+      headerBadgeIcon = Icons.warning_amber_rounded;
+      headerBadgeFg = AppColors.danger;
+      headerBadgeBg = AppColors.dangerSurface;
+    } else if (order.isPartiallyPaid) {
+      headerBadgeLabel = 'CICILAN';
+      headerBadgeIcon = Icons.payments_outlined;
+      headerBadgeFg = AppColors.warning;
+      headerBadgeBg = AppColors.warningSurface;
+    } else if (isPaid) {
+      headerBadgeLabel = 'LUNAS';
+      headerBadgeIcon = Icons.check_circle_outline;
+      headerBadgeFg = AppColors.success;
+      headerBadgeBg = AppColors.successSurface;
+    } else if (payment?.paymentMethod.toLowerCase() == 'tempo') {
+      headerBadgeLabel = 'BELUM LUNAS';
+      headerBadgeIcon = Icons.schedule_rounded;
+      headerBadgeFg = AppColors.warning;
+      headerBadgeBg = AppColors.warningSurface;
+    } else {
+      headerBadgeLabel = 'DIPROSES';
+      headerBadgeIcon = Icons.verified_outlined;
+      headerBadgeFg = AppColors.primary;
+      headerBadgeBg = AppColors.primarySurface;
+    }
+
+    final paymentStatusText = _paymentStatusLabel(order);
+    final Color paymentStatusColor = order.isCancelled || isOverdue
+        ? AppColors.danger
+        : isPaid
+            ? AppColors.success
+            : order.isPartiallyPaid
+                ? AppColors.warning
+                : AppColors.textPrimary;
+
+    return SculptedCard(
+      radius: 20,
+      child: ExpansionTile(
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+        expandedAlignment: Alignment.centerLeft,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+        title: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            Text(
+              '#${order.orderNumber}',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            StatusTag(
+              label: headerBadgeLabel,
+              icon: headerBadgeIcon,
+              foreground: headerBadgeFg,
+              background: headerBadgeBg,
+            ),
+          ],
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                order.storeName ?? 'Toko',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  letterSpacing: -0.2,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                DateFormatter.formatDateTime(order.createdAt),
+                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      'Metode: ${(payment?.paymentMethod ?? "cash").toUpperCase()}',
+                      style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                    ),
+                    Text(
+                      CurrencyFormatter.format(order.totalAmount),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                        letterSpacing: -0.2,
+                        color: AppColors.primary,
+                        fontFeatures: AppTheme.tabularFigures,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!order.isCancelled && order.isPartiallyPaid) ...[
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: isOverdue ? AppColors.dangerSurface : AppColors.warningSurface,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: (isOverdue ? AppColors.danger : AppColors.warning)
+                          .withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 2,
+                    children: [
+                      Text(
+                        'Dicicil ${CurrencyFormatter.format(order.paidAmount)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: isOverdue ? AppColors.danger : AppColors.warning,
+                          fontFeatures: AppTheme.tabularFigures,
+                        ),
+                      ),
+                      Text(
+                        'Sisa ${CurrencyFormatter.format(order.remainingAmount)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: isOverdue ? AppColors.danger : AppColors.warning,
+                          fontFeatures: AppTheme.tabularFigures,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        children: [
+          const Divider(),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Rincian Item Produk',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.textPrimary),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.inputFill,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: order.items.isEmpty
+                ? Text('Tidak ada rincian item.', style: TextStyle(fontSize: 12, color: AppColors.textMuted))
+                : Column(
+                    children: order.items
+                        .map(
+                          (item) => OrderItemBreakdownTile(
+                            item: item,
+                            discountLabel: 'Diskon Diminta',
+                          ),
+                        )
+                        .toList(),
+                  ),
+          ),
+          const SizedBox(height: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Status Pembayaran: $paymentStatusText',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: paymentStatusColor,
+                ),
+              ),
+              if (order.isPartiallyPaid) ...[
+                const SizedBox(height: 3),
+                Text(
+                  'Terbayar: ${CurrencyFormatter.format(order.paidAmount)} | Sisa: ${CurrencyFormatter.format(order.remainingAmount)}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: isOverdue ? AppColors.danger : AppColors.warning,
+                    fontFeatures: AppTheme.tabularFigures,
+                  ),
+                ),
+              ],
+              if (payment?.paymentMethod == 'tempo' && payment?.dueDate != null) ...[
+                const SizedBox(height: 3),
+                Text(
+                  'Jatuh Tempo: ${DateFormatter.formatDate(payment!.dueDate)}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isOverdue ? AppColors.danger : AppColors.textSecondary,
+                    fontWeight: isOverdue ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ],
+              if (payment?.paymentMethod == 'transfer') ...[
+                const SizedBox(height: 3),
+                Text(
+                  'Rekening Tujuan: BRI 300601003045505',
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                ),
+              ],
+            ],
+          ),
+          if (!order.isCancelled && !hasReceivedPayment) ...[
+            const SizedBox(height: 14),
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: AppColors.dangerSurface,
+                  foregroundColor: AppColors.danger,
+                  side: BorderSide(color: AppColors.danger.withValues(alpha: 0.3)),
+                ),
+                icon: const Icon(Icons.cancel_outlined, size: 16),
+                label: const Text('Batalkan Pesanan'),
+                onPressed: () => _confirmCancelOrder(order),
+              ),
+            ),
+          ] else if (!order.isCancelled && hasReceivedPayment) ...[
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: EdgeInsets.only(top: 1),
+                  child: Icon(Icons.lock_outline, size: 14, color: AppColors.textMuted),
+                ),
+                SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Pesanan yang sudah dibayar atau dicicil tidak dapat dibatalkan.',
+                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final orderProvider = context.watch<OrderProvider>();
+    final allOrders = orderProvider.orders;
+    final activeCount = _ordersByCategory(allOrders, 'approved').length;
+    final tempoCount = _ordersByCategory(allOrders, 'tempo').length;
+    final cancelledCount = _ordersByCategory(allOrders, 'cancelled').length;
+    final filtered = _applyFilter(allOrders);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Riwayat Pesanan (Orders)'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: () => orderProvider.fetchOrders(),
+      body: Column(
+        children: [
+          EditorialPageHeader(
+            title: 'Riwayat Pesanan',
+            subtitle: 'Pantau status pesanan, cicilan & pelunasan',
+            actions: [
+              TactileIconButton(
+                tooltip: 'Muat ulang pesanan',
+                icon: Icons.refresh_rounded,
+                onPressed: () => orderProvider.fetchOrders(),
+              ),
+            ],
           ),
-        ],
-      ),
-      body: orderProvider.isLoading && orderProvider.orders.isEmpty
-          ? const Center(child: CircularProgressIndicator())
-          : orderProvider.errorMessage != null && orderProvider.orders.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.error_outline, size: 56, color: AppColors.danger),
-                        const SizedBox(height: 12),
-                        Text(
-                          orderProvider.errorMessage!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: AppColors.textSecondary, fontSize: 14),
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton.icon(
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('Coba Lagi'),
-                          onPressed: () => orderProvider.fetchOrders(),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              : RefreshIndicator(
-                  onRefresh: () => orderProvider.fetchOrders(),
-                  child: orderProvider.orders.isEmpty
-                      ? ListView(
+          Expanded(
+            child: orderProvider.isLoading && allOrders.isEmpty
+                ? const StateFeedbackView(
+                    isLoading: true,
+                    icon: Icons.receipt_long_outlined,
+                    title: 'Memuat riwayat pesanan',
+                    description: 'Mengambil daftar transaksi pesanan Anda dari server.',
+                  )
+                : orderProvider.errorMessage != null && allOrders.isEmpty
+                    ? StateFeedbackView(
+                        icon: Icons.cloud_off_outlined,
+                        iconColor: AppColors.danger,
+                        title: 'Gagal memuat pesanan',
+                        description: orderProvider.errorMessage!,
+                        actionLabel: 'Coba Lagi',
+                        onAction: () => orderProvider.fetchOrders(),
+                      )
+                    : RefreshIndicator(
+                        onRefresh: () => orderProvider.fetchOrders(),
+                        child: ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
                           children: [
-                            SizedBox(
-                              height: MediaQuery.of(context).size.height * 0.6,
-                              child: Center(
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(Icons.receipt_long_outlined, size: 64, color: AppColors.textMuted),
-                                    const SizedBox(height: 12),
-                                    const Text(
-                                      'Belum ada transaksi pesanan.',
-                                      style: TextStyle(color: AppColors.textSecondary, fontSize: 15),
+                            ResponsiveConstrainedBody(
+                              maxWidth: 1100,
+                              padding: EdgeInsets.zero,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (allOrders.isNotEmpty) ...[
+                                    TactileSearchField(
+                                      controller: _searchController,
+                                      hintText: 'Cari nama toko atau nomor pesanan...',
+                                      query: _searchQuery,
+                                      onChanged: (value) => setState(() => _searchQuery = value),
+                                      onClear: () {
+                                        _searchController.clear();
+                                        setState(() => _searchQuery = '');
+                                      },
                                     ),
-                                    const SizedBox(height: 6),
-                                    const Text(
-                                      'Lakukan check-in di toko binaan Anda untuk membuat pesanan baru.',
-                                      style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                                    const SizedBox(height: 10),
+                                    SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
+                                      child: Row(
+                                        children: [
+                                          TactileFilterChip(
+                                            label: 'Semua (${allOrders.length})',
+                                            selected: _selectedFilter == 'all',
+                                            onTap: () => setState(() => _selectedFilter = 'all'),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          TactileFilterChip(
+                                            label: 'Aktif ($activeCount)',
+                                            selected: _selectedFilter == 'approved',
+                                            onTap: () => setState(() => _selectedFilter = 'approved'),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          TactileFilterChip(
+                                            label: 'Tempo ($tempoCount)',
+                                            selected: _selectedFilter == 'tempo',
+                                            onTap: () => setState(() => _selectedFilter = 'tempo'),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          TactileFilterChip(
+                                            label: 'Dibatalkan ($cancelledCount)',
+                                            selected: _selectedFilter == 'cancelled',
+                                            onTap: () => setState(() => _selectedFilter = 'cancelled'),
+                                          ),
+                                        ],
+                                      ),
                                     ),
+                                    const SizedBox(height: 14),
                                   ],
-                                ),
+                                  if (filtered.isEmpty)
+                                    StateFeedbackView(
+                                      icon: Icons.receipt_long_outlined,
+                                      title: allOrders.isEmpty
+                                          ? 'Belum ada transaksi pesanan'
+                                          : 'Tidak ada pesanan yang cocok',
+                                      description: allOrders.isEmpty
+                                          ? 'Lakukan check-in di toko binaan Anda untuk mengambil pesanan baru.'
+                                          : 'Coba ubah filter atau kata kunci pencarian.',
+                                      actionLabel: allOrders.isEmpty ? null : 'Reset Filter',
+                                      onAction: allOrders.isEmpty
+                                          ? null
+                                          : () {
+                                              _searchController.clear();
+                                              setState(() {
+                                                _searchQuery = '';
+                                                _selectedFilter = 'all';
+                                              });
+                                            },
+                                    )
+                                  else
+                                    ResponsiveRowsBuilder(
+                                      minTwoColumnWidth: 700,
+                                      minThreeColumnWidth: 1120,
+                                      items: filtered.map(_buildOrderCard).toList(),
+                                    ),
+                                ],
                               ),
                             ),
                           ],
-                        )
-                      : ListView.separated(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: orderProvider.orders.length,
-                          separatorBuilder: (context, index) => const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            final order = orderProvider.orders[index];
-                            final payment = order.payment;
-                            final isOverdue = payment?.isOverdue ?? false;
-
-                            return Card(
-                              clipBehavior: Clip.antiAlias,
-                              child: ExpansionTile(
-                                tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                childrenPadding: const EdgeInsets.all(16),
-                                leading: CircleAvatar(
-                                  backgroundColor: order.isCancelled
-                                      ? AppColors.danger.withValues(alpha: 0.1)
-                                      : AppColors.primary.withValues(alpha: 0.1),
-                                  child: Icon(
-                                    order.isCancelled ? Icons.cancel : Icons.shopping_bag_outlined,
-                                    color: order.isCancelled ? AppColors.danger : AppColors.primary,
-                                  ),
-                                ),
-                                title: Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        '#${order.orderNumber}',
-                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color: order.isCancelled
-                                            ? AppColors.danger.withValues(alpha: 0.1)
-                                            : AppColors.success.withValues(alpha: 0.1),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        order.orderStatus.toUpperCase(),
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                          color: order.isCancelled ? AppColors.danger : AppColors.success,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                subtitle: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'Toko: ${order.storeName ?? "Toko"}',
-                                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                                    ),
-                                    Text(
-                                      DateFormatter.formatDateTime(order.createdAt),
-                                      style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Text(
-                                          'Metode: ${(payment?.paymentMethod ?? "cash").toUpperCase()}',
-                                          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                                        ),
-                                        Text(
-                                          CurrencyFormatter.format(order.totalAmount),
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 14,
-                                            color: AppColors.primary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                                children: [
-                                  const Divider(),
-                                  const Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      'Rincian Item Produk:',
-                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-
-                                  if (order.items.isEmpty)
-                                    const Text('Tidak ada rincian item.', style: TextStyle(fontSize: 12, color: AppColors.textMuted))
-                                  else
-                                    ...order.items.map((item) => Padding(
-                                          padding: const EdgeInsets.symmetric(vertical: 4),
-                                          child: Row(
-                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                            children: [
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      item.productName,
-                                                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                                                    ),
-                                                    Row(
-                                                      children: [
-                                                        Text(
-                                                          '${item.quantity} ${item.unit} x ${CurrencyFormatter.format(item.unitPrice)}',
-                                                          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                                                        ),
-                                                        if (item.isDiscountRequested) ...[
-                                                          const SizedBox(width: 6),
-                                                          Container(
-                                                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                                            decoration: BoxDecoration(
-                                                              color: AppColors.accent.withValues(alpha: 0.15),
-                                                              borderRadius: BorderRadius.circular(4),
-                                                            ),
-                                                            child: const Text(
-                                                              'Diskon Diminta',
-                                                              style: TextStyle(fontSize: 9, color: AppColors.accent, fontWeight: FontWeight.bold),
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ],
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                              Text(
-                                                CurrencyFormatter.format(item.subtotal),
-                                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                                              ),
-                                            ],
-                                          ),
-                                        )),
-
-                                  const Divider(height: 20),
-
-                                  // Info Pembayaran Lengkap
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'Status Pembayaran: ${(payment?.paymentStatus ?? "pending").toUpperCase()}',
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.bold,
-                                              color: isOverdue ? AppColors.danger : AppColors.textPrimary,
-                                            ),
-                                          ),
-                                          if (payment?.paymentMethod == 'tempo' && payment?.dueDate != null)
-                                            Text(
-                                              'Jatuh Tempo: ${DateFormatter.formatDate(payment!.dueDate)}',
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                color: isOverdue ? AppColors.danger : AppColors.textSecondary,
-                                                fontWeight: isOverdue ? FontWeight.bold : FontWeight.normal,
-                                              ),
-                                            ),
-                                          if (payment?.paymentMethod == 'transfer')
-                                            const Text(
-                                              'Rekening: BRI 300601003045505',
-                                              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                                            ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-
-                                  if (!order.isCancelled) ...[
-                                    const SizedBox(height: 12),
-                                    Align(
-                                      alignment: Alignment.centerRight,
-                                      child: OutlinedButton.icon(
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: AppColors.danger,
-                                          side: const BorderSide(color: AppColors.danger),
-                                        ),
-                                        icon: const Icon(Icons.cancel_outlined, size: 16),
-                                        label: const Text('Batalkan Pesanan'),
-                                        onPressed: () => _confirmCancelOrder(order),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            );
-                          },
                         ),
-                ),
+                      ),
+          ),
+        ],
+      ),
     );
   }
 }

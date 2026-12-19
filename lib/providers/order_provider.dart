@@ -7,6 +7,26 @@ import '../core/network/api_client.dart';
 import '../data/models/product_model.dart';
 import '../data/models/order_model.dart';
 
+class StoreDebtSummary {
+  final int overdueCount;
+  final double overdueRemaining;
+  final int activeTempoCount;
+  final double activeTempoRemaining;
+
+  const StoreDebtSummary({
+    this.overdueCount = 0,
+    this.overdueRemaining = 0.0,
+    this.activeTempoCount = 0,
+    this.activeTempoRemaining = 0.0,
+  });
+
+  bool get hasOverdue => overdueCount > 0 && overdueRemaining > 0;
+  bool get hasActiveTempo => activeTempoCount > 0 && activeTempoRemaining > 0;
+  bool get hasUnpaidDebt => hasOverdue || hasActiveTempo;
+  int get totalUnpaidCount => overdueCount + activeTempoCount;
+  double get totalRemaining => overdueRemaining + activeTempoRemaining;
+}
+
 class OrderProvider extends ChangeNotifier {
   final ApiClient _apiClient;
 
@@ -15,7 +35,9 @@ class OrderProvider extends ChangeNotifier {
   List<OrderModel> _orders = [];
 
   bool _isLoading = false;
+  int? _settlingOrderId;
   String? _errorMessage;
+  String? _lastSettlementMessage;
 
   OrderProvider(this._apiClient);
 
@@ -23,7 +45,43 @@ class OrderProvider extends ChangeNotifier {
   List<OrderItemModel> get cartItems => _cartItems;
   List<OrderModel> get orders => _orders;
   bool get isLoading => _isLoading;
+  int? get settlingOrderId => _settlingOrderId;
+  bool isSettlingOrder(int orderId) => _settlingOrderId == orderId;
   String? get errorMessage => _errorMessage;
+  String? get lastSettlementMessage => _lastSettlementMessage;
+
+  List<OrderModel> get overdueOrders =>
+      _orders.where((o) => !o.isCancelled && (o.payment?.isOverdue ?? false)).toList();
+
+  StoreDebtSummary debtSummaryForStore(int storeId) {
+    var overdueCount = 0;
+    var overdueRemaining = 0.0;
+    var activeTempoCount = 0;
+    var activeTempoRemaining = 0.0;
+
+    for (final order in _orders) {
+      if (order.storeId != storeId || order.isCancelled) continue;
+      final payment = order.payment;
+      if (payment == null || payment.isPaid) continue;
+      final remaining = order.remainingAmount;
+      if (remaining <= 0) continue;
+
+      if (payment.isOverdue) {
+        overdueCount++;
+        overdueRemaining += remaining;
+      } else if (payment.paymentMethod.toLowerCase() == 'tempo') {
+        activeTempoCount++;
+        activeTempoRemaining += remaining;
+      }
+    }
+
+    return StoreDebtSummary(
+      overdueCount: overdueCount,
+      overdueRemaining: overdueRemaining,
+      activeTempoCount: activeTempoCount,
+      activeTempoRemaining: activeTempoRemaining,
+    );
+  }
 
   double get cartTotal {
     return _cartItems.fold(0.0, (sum, item) => sum + item.subtotal);
@@ -54,7 +112,7 @@ class OrderProvider extends ChangeNotifier {
   /// Tambah item ke keranjang pesanan
   void addToCart({
     required ProductModel product,
-    required String unit, // 'pcs', 'pack', 'box'
+    required String unit, // 'pack', 'box'
     required int quantity,
     required bool isDiscountRequested, // Sesuai SRS: Toggle ON/OFF
   }) {
@@ -258,12 +316,84 @@ class OrderProvider extends ChangeNotifier {
     }
   }
 
+  /// Mencatat cicilan atau pelunasan penuh tagihan overdue/tempo oleh Sales
+  Future<bool> markOrderPaid({
+    required int orderId,
+    double? paidAmount,
+    String settlementMethod = 'cash',
+    String? settlementNote,
+    File? proofOfTransferImage,
+  }) async {
+    if (_settlingOrderId != null) return false;
+    _settlingOrderId = orderId;
+    _errorMessage = null;
+    _lastSettlementMessage = null;
+    notifyListeners();
+
+    try {
+      dynamic data;
+      final trimmedNote = settlementNote?.trim();
+      if (settlementMethod == 'transfer' && proofOfTransferImage != null) {
+        final formData = FormData();
+        formData.fields.add(MapEntry('settlement_method', settlementMethod));
+        if (paidAmount != null && paidAmount > 0) {
+          formData.fields.add(MapEntry('paid_amount', paidAmount.toStringAsFixed(0)));
+        }
+        if (trimmedNote != null && trimmedNote.isNotEmpty) {
+          formData.fields.add(MapEntry('settlement_note', trimmedNote));
+        }
+        final fileName = proofOfTransferImage.path.split(RegExp(r'[/\\]')).last;
+        formData.files.add(MapEntry(
+          'proof_of_transfer',
+          await MultipartFile.fromFile(
+            proofOfTransferImage.path,
+            filename: fileName,
+          ),
+        ));
+        data = formData;
+      } else {
+        data = {
+          'settlement_method': settlementMethod,
+          if (paidAmount != null && paidAmount > 0) 'paid_amount': paidAmount,
+          if (trimmedNote != null && trimmedNote.isNotEmpty) 'settlement_note': trimmedNote,
+        };
+      }
+
+      final response = await _apiClient.dio.post(
+        ApiEndpoints.markOrderPaid(orderId),
+        data: data,
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        _lastSettlementMessage = response.data?['message']?.toString();
+        await fetchOrders();
+        return true;
+      }
+      _errorMessage = response.data?['message'] ?? 'Gagal memproses pembayaran tagihan.';
+      return false;
+    } on DioException catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(
+        e,
+        fallback: 'Gagal memproses pembayaran tagihan.',
+      );
+      return false;
+    } catch (e) {
+      _errorMessage = 'Gagal memproses pembayaran: $e';
+      return false;
+    } finally {
+      _settlingOrderId = null;
+      notifyListeners();
+    }
+  }
+
   void reset() {
     _products = [];
     _cartItems.clear();
     _orders = [];
     _isLoading = false;
+    _settlingOrderId = null;
     _errorMessage = null;
+    _lastSettlementMessage = null;
     notifyListeners();
   }
 }

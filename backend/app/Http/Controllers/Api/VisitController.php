@@ -65,6 +65,35 @@ class VisitController extends Controller
     }
 
     /**
+     * Membatalkan sesi check-in kunjungan aktif sebelum ada pesanan aktif
+     */
+    public function cancel($id, Request $request)
+    {
+        $currentUser = $request->user();
+        $visit = Visit::findOrFail($id);
+
+        if ((int) $visit->user_id !== (int) $currentUser->id && !$currentUser->isAdmin()) {
+            return response()->json([
+                'message' => 'Anda tidak memiliki hak untuk membatalkan kunjungan ini.',
+            ], 403);
+        }
+
+        if ($visit->order()->where('order_status', '!=', 'cancelled')->exists()) {
+            return response()->json([
+                'message' => 'Kunjungan ini sudah memiliki pesanan aktif dan tidak dapat dibatalkan.',
+            ], 422);
+        }
+
+        $visit->update([
+            'status' => 'invalid',
+        ]);
+
+        return response()->json([
+            'message' => 'Check-in kunjungan berhasil dibatalkan.',
+        ], 200);
+    }
+
+    /**
      * Helper kalkulasi jarak Haversine (dalam satuan meter)
      */
     private function calculateHaversineDistance(float $lat1, float $lon1, float $lat2, float $lon2): float

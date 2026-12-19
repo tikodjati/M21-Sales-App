@@ -32,8 +32,23 @@ class OrderController extends Controller
             $payment = $order->payment;
             $isOverdue = false;
 
-            if ($payment && $payment->payment_method === 'tempo' && $payment->due_date) {
-                $isOverdue = now()->startOfDay()->greaterThan($payment->due_date) && $payment->payment_status !== 'paid';
+            if ($payment && $payment->payment_status !== 'paid') {
+                if ($payment->payment_status === 'overdue') {
+                    $isOverdue = true;
+                } elseif ($payment->payment_method === 'tempo' && $payment->due_date) {
+                    $isOverdue = now()->startOfDay()->greaterThan($payment->due_date);
+                }
+            }
+
+            $totalAmount = (float) $order->total_amount;
+            $paidAmount = 0.0;
+            $remainingAmount = $totalAmount;
+
+            if ($payment) {
+                $paidAmount = $payment->payment_status === 'paid'
+                    ? $totalAmount
+                    : min($totalAmount, max(0.0, (float) ($payment->paid_amount ?? 0)));
+                $remainingAmount = max(0.0, $totalAmount - $paidAmount);
             }
 
             return [
@@ -44,7 +59,7 @@ class OrderController extends Controller
                 'store_id' => $order->store_id,
                 'store_name' => $order->store?->store_name ?? 'Toko',
                 'visit_id' => $order->visit_id,
-                'total_amount' => (float) $order->total_amount,
+                'total_amount' => $totalAmount,
                 'order_status' => $order->order_status,
                 'notes' => $order->notes,
                 'created_at' => $order->created_at,
@@ -53,6 +68,8 @@ class OrderController extends Controller
                     'order_id' => $payment->order_id,
                     'payment_method' => $payment->payment_method,
                     'payment_status' => $isOverdue ? 'overdue' : $payment->payment_status,
+                    'paid_amount' => $paidAmount,
+                    'remaining_amount' => $remainingAmount,
                     'due_date' => $payment->due_date?->format('Y-m-d'),
                     'bank_account_destination' => $payment->bank_account_destination,
                     'proof_of_transfer_url' => $payment->proof_of_transfer_url ? url('storage/' . $payment->proof_of_transfer_url) : null,
@@ -116,7 +133,7 @@ class OrderController extends Controller
             'payment_method' => 'required|in:cash,tempo,transfer',
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|exists:products,id',
-            'items.*.unit' => 'required|in:pcs,pack,box',
+            'items.*.unit' => 'required|in:pack,box',
             'items.*.quantity' => 'required|integer|min:1',
             'items.*.is_discount_requested' => 'nullable|boolean',
             'proof_of_transfer' => 'nullable|image|max:10240',
@@ -150,9 +167,14 @@ class OrderController extends Controller
 
                 $unitPrice = match ($unit) {
                     'box' => (float) $product->price_box,
-                    'pack' => (float) $product->price_pack,
-                    default => (float) $product->price_pcs,
+                    default => (float) $product->price_pack,
                 };
+
+                if ($unitPrice <= 0) {
+                    return response()->json([
+                        'message' => 'Satuan ' . strtoupper($unit) . ' tidak tersedia untuk produk "' . $product->product_name . '".',
+                    ], 422);
+                }
 
                 $isDiscountRequested = filter_var($item['is_discount_requested'] ?? false, FILTER_VALIDATE_BOOLEAN);
                 $discountPercentage = 0.0;
@@ -208,6 +230,7 @@ class OrderController extends Controller
                 'order_id' => $order->id,
                 'payment_method' => $request->payment_method,
                 'payment_status' => $paymentStatus,
+                'paid_amount' => $paymentStatus === 'paid' ? $grandTotal : 0,
                 'due_date' => $dueDate,
                 'bank_account_destination' => 'BRI 300601003045505',
                 'proof_of_transfer_url' => $proofPath,
@@ -228,12 +251,18 @@ class OrderController extends Controller
     public function cancel($id, Request $request)
     {
         $currentUser = $request->user();
-        $order = Order::findOrFail($id);
+        $order = Order::with('payment')->findOrFail($id);
 
         if ((int) $order->user_id !== (int) $currentUser->id && !$currentUser->isAdmin()) {
             return response()->json([
                 'message' => 'Anda tidak memiliki hak untuk membatalkan pesanan ini.',
             ], 403);
+        }
+
+        if ($order->payment && ($order->payment->payment_status === 'paid' || (float) ($order->payment->paid_amount ?? 0) > 0)) {
+            return response()->json([
+                'message' => 'Pesanan yang sudah dibayar atau dicicil tidak dapat dibatalkan.',
+            ], 422);
         }
 
         $order->update([
@@ -243,5 +272,110 @@ class OrderController extends Controller
         return response()->json([
             'message' => 'Pesanan #' . $order->order_number . ' berhasil dibatalkan.',
         ]);
+    }
+
+    /**
+     * Menandai tagihan pesanan (overdue/tempo) menjadi lunas setelah penagihan Sales
+     */
+    public function markAsPaid($id, Request $request)
+    {
+        $currentUser = $request->user();
+        $order = Order::with('payment')->findOrFail($id);
+
+        if ((int) $order->user_id !== (int) $currentUser->id && !$currentUser->isAdmin()) {
+            return response()->json([
+                'message' => 'Anda tidak memiliki hak untuk memproses pelunasan tagihan ini.',
+            ], 403);
+        }
+
+        if ($order->order_status === 'cancelled') {
+            return response()->json([
+                'message' => 'Pesanan yang sudah dibatalkan tidak dapat ditandai lunas.',
+            ], 422);
+        }
+
+        $payment = $order->payment;
+        if (!$payment) {
+            return response()->json([
+                'message' => 'Data pembayaran untuk pesanan ini tidak ditemukan.',
+            ], 422);
+        }
+
+        if ($payment->payment_status === 'paid') {
+            return response()->json([
+                'message' => 'Tagihan #' . $order->order_number . ' sudah berstatus lunas.',
+            ], 422);
+        }
+
+        $validated = $request->validate([
+            'paid_amount' => 'nullable|numeric|min:1',
+            'settlement_method' => 'nullable|in:cash,transfer',
+            'settlement_note' => 'nullable|string|max:255',
+            'proof_of_transfer' => 'nullable|image|max:10240',
+        ]);
+
+        $totalAmount = (float) $order->total_amount;
+        $alreadyPaid = min($totalAmount, max(0.0, (float) ($payment->paid_amount ?? 0)));
+        $currentRemaining = max(0.0, $totalAmount - $alreadyPaid);
+
+        if ($currentRemaining <= 0.01) {
+            return response()->json([
+                'message' => 'Tagihan #' . $order->order_number . ' sudah tidak memiliki sisa pembayaran.',
+            ], 422);
+        }
+
+        $payNow = isset($validated['paid_amount']) ? (float) $validated['paid_amount'] : $currentRemaining;
+        if ($payNow > $currentRemaining + 0.01) {
+            return response()->json([
+                'message' => 'Nominal pembayaran melebihi sisa tagihan (Rp ' . number_format($currentRemaining, 0, ',', '.') . ').',
+            ], 422);
+        }
+
+        return DB::transaction(function () use ($order, $payment, $request, $validated, $totalAmount, $alreadyPaid, $payNow) {
+            $newPaid = min($totalAmount, $alreadyPaid + $payNow);
+            $newRemaining = max(0.0, $totalAmount - $newPaid);
+            $isNowFullyPaid = $newRemaining <= 0.01;
+
+            $updatePayment = [
+                'paid_amount' => $isNowFullyPaid ? $totalAmount : $newPaid,
+                'payment_status' => $isNowFullyPaid ? 'paid' : $payment->payment_status,
+            ];
+
+            if ($request->hasFile('proof_of_transfer')) {
+                $updatePayment['proof_of_transfer_url'] = $request->file('proof_of_transfer')->store('proofs', 'public');
+            }
+
+            $payment->update($updatePayment);
+
+            $methodLabel = strtoupper($validated['settlement_method'] ?? 'cash');
+            $noteText = trim((string) ($validated['settlement_note'] ?? ''));
+            $payNowFmt = 'Rp ' . number_format($payNow, 0, ',', '.');
+            $remainingFmt = 'Rp ' . number_format($newRemaining, 0, ',', '.');
+
+            if ($isNowFullyPaid) {
+                $settlementLog = 'Dilunasi ' . $payNowFmt . ' (' . $methodLabel . ') pada ' . now()->format('d/m/Y H:i')
+                    . ($noteText !== '' ? ' - ' . $noteText : '');
+            } else {
+                $settlementLog = 'Cicilan ' . $payNowFmt . ' (' . $methodLabel . ') pada ' . now()->format('d/m/Y H:i')
+                    . ' | Sisa: ' . $remainingFmt
+                    . ($noteText !== '' ? ' - ' . $noteText : '');
+            }
+
+            $existingNotes = trim((string) ($order->notes ?? ''));
+            $order->update([
+                'notes' => $existingNotes !== '' ? $existingNotes . "\n" . $settlementLog : $settlementLog,
+            ]);
+
+            $responseMessage = $isNowFullyPaid
+                ? 'Tagihan #' . $order->order_number . ' berhasil dilunasi.'
+                : 'Cicilan ' . $payNowFmt . ' dicatat. Sisa tagihan: ' . $remainingFmt . '.';
+
+            return response()->json([
+                'message' => $responseMessage,
+                'is_fully_paid' => $isNowFullyPaid,
+                'paid_amount' => $isNowFullyPaid ? $totalAmount : $newPaid,
+                'remaining_amount' => $isNowFullyPaid ? 0.0 : $newRemaining,
+            ], 200);
+        });
     }
 }

@@ -50,9 +50,9 @@ class _ServerConfigDialogState extends State<ServerConfigDialog> {
       _isSuccess = ok;
       if (ok) {
         _hostController.text = ApiEndpoints.host;
-        _statusMessage = 'Terhubung ke ${ApiEndpoints.host}:${ApiEndpoints.serverPort}!';
+        _statusMessage = 'Terhubung ke ${ApiEndpoints.origin}!';
       } else {
-        _statusMessage = 'Server tidak merespons. Cek IP laptop, Wi-Fi/hotspot, dan pastikan backend berjalan.';
+        _statusMessage = 'Server tidak merespons. Cek alamat URL/IP server, koneksi internet/Wi-Fi, dan pastikan backend aktif.';
       }
     });
   }
@@ -84,11 +84,13 @@ class _ServerConfigDialogState extends State<ServerConfigDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Row(
+      title: Row(
         children: [
           Icon(Icons.wifi_tethering, color: AppColors.primary),
           SizedBox(width: 8),
-          Text('Koneksi Server', style: TextStyle(fontSize: 18)),
+          Expanded(
+            child: Text('Koneksi Server', style: TextStyle(fontSize: 18)),
+          ),
         ],
       ),
       content: SingleChildScrollView(
@@ -107,7 +109,7 @@ class _ServerConfigDialogState extends State<ServerConfigDialog> {
                   ),
                   child: Text(
                     'Aktif saat ini:\n${ApiEndpoints.connectionModeLabel}',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                   ),
                 );
               },
@@ -117,8 +119,8 @@ class _ServerConfigDialogState extends State<ServerConfigDialog> {
               controller: _hostController,
               enabled: !_isBusy,
               decoration: const InputDecoration(
-                labelText: 'Alamat IP Server Backend',
-                hintText: 'Contoh: 192.168.1.9',
+                labelText: 'Alamat Server / URL Backend',
+                hintText: 'Contoh: https://m21-sales-trial.onrender.com atau 192.168.1.9',
                 prefixIcon: Icon(Icons.dns_outlined),
               ),
               keyboardType: TextInputType.url,
@@ -131,15 +133,31 @@ class _ServerConfigDialogState extends State<ServerConfigDialog> {
             ),
             if (_statusMessage != null) ...[
               const SizedBox(height: 12),
-              Text(
-                _statusMessage!,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: _isBusy
-                      ? AppColors.textSecondary
-                      : (_isSuccess ? AppColors.success : AppColors.danger),
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (!_isBusy)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 1, right: 6),
+                      child: Icon(
+                        _isSuccess ? Icons.check_circle_outline : Icons.error_outline,
+                        size: 16,
+                        color: _isSuccess ? AppColors.success : AppColors.danger,
+                      ),
+                    ),
+                  Expanded(
+                    child: Text(
+                      _statusMessage!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: _isBusy
+                            ? AppColors.textSecondary
+                            : (_isSuccess ? AppColors.success : AppColors.danger),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ],

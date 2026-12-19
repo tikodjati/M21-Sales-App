@@ -5,7 +5,7 @@ class OrderItemModel {
   final int? orderId;
   final int productId;
   final String productName;
-  final String unit; // 'pcs', 'pack', 'box'
+  final String unit; // 'pack', 'box' (riwayat lama bisa menyimpan 'pcs')
   int quantity;
   final double unitPrice;
   bool isDiscountRequested; // Toggle ON/OFF oleh Sales
@@ -41,7 +41,7 @@ class OrderItemModel {
       orderId: json['order_id'] is int ? json['order_id'] : int.tryParse(json['order_id']?.toString() ?? ''),
       productId: json['product_id'] is int ? json['product_id'] : (int.tryParse(json['product_id']?.toString() ?? '0') ?? 0),
       productName: json['product_name'] ?? json['product']?['product_name'] ?? 'Produk',
-      unit: json['unit']?.toString() ?? 'pcs',
+      unit: json['unit']?.toString() ?? 'pack',
       quantity: json['quantity'] is int ? json['quantity'] : (int.tryParse(json['quantity']?.toString() ?? '1') ?? 1),
       unitPrice: (json['unit_price'] is num)
           ? (json['unit_price'] as num).toDouble()
@@ -107,6 +107,23 @@ class OrderModel {
   });
 
   bool get isCancelled => orderStatus.toLowerCase() == 'cancelled';
+
+  double get paidAmount {
+    if (payment?.isPaid == true) return totalAmount;
+    final raw = payment?.paidAmount ?? 0.0;
+    return raw.clamp(0.0, totalAmount).toDouble();
+  }
+
+  double get remainingAmount {
+    if (payment?.isPaid == true) return 0.0;
+    if (payment?.remainingAmount != null) {
+      return payment!.remainingAmount!.clamp(0.0, totalAmount).toDouble();
+    }
+    return (totalAmount - paidAmount).clamp(0.0, totalAmount).toDouble();
+  }
+
+  bool get isPartiallyPaid =>
+      !(payment?.isPaid ?? false) && paidAmount > 0 && remainingAmount > 0;
 
   factory OrderModel.fromJson(Map<String, dynamic> json) {
     var rawItems = json['items'] as List? ?? json['order_items'] as List? ?? [];

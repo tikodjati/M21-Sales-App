@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'core/constants/api_endpoints.dart';
+import 'core/constants/app_colors.dart';
 import 'core/network/api_client.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/auth_provider.dart';
 import 'providers/order_provider.dart';
 import 'providers/store_provider.dart';
+import 'providers/theme_provider.dart';
 import 'providers/visit_provider.dart';
 import 'ui/screens/auth/login_screen.dart';
 import 'ui/screens/home/admin_home_screen.dart';
@@ -15,10 +17,13 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ApiEndpoints.autoDetectHost();
   final apiClient = ApiClient();
+  final themeProvider = ThemeProvider();
+  await themeProvider.loadSavedTheme();
 
   runApp(
     MultiProvider(
       providers: [
+        ChangeNotifierProvider.value(value: themeProvider),
         ChangeNotifierProvider(create: (_) => AuthProvider(apiClient)),
         ChangeNotifierProvider(create: (_) => StoreProvider(apiClient)),
         ChangeNotifierProvider(create: (_) => VisitProvider(apiClient)),
@@ -47,10 +52,21 @@ class _M21SalesAppState extends State<M21SalesApp> {
 
   @override
   Widget build(BuildContext context) {
+    final themeProvider = context.watch<ThemeProvider>();
+    AppColors.setDarkMode(themeProvider.isDarkMode);
+
     return MaterialApp(
       title: 'M21 Sales App',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: themeProvider.themeMode,
+      builder: (context, child) {
+        return KeyedSubtree(
+          key: ValueKey<bool>(themeProvider.isDarkMode),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: Consumer<AuthProvider>(
         builder: (context, auth, _) {
           if (auth.isInitializing) {

@@ -13,12 +13,14 @@ class Payment extends Model
         'order_id',
         'payment_method',
         'payment_status',
+        'paid_amount',
         'due_date',
         'bank_account_destination',
         'proof_of_transfer_url',
     ];
 
     protected $casts = [
+        'paid_amount' => 'float',
         'due_date' => 'date',
     ];
 

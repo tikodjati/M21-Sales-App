@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/api_endpoints.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../providers/auth_provider.dart';
+import '../../widgets/app_ui_components.dart';
 import '../../widgets/server_config_dialog.dart';
-import '../home/sales_home_screen.dart';
 import '../home/admin_home_screen.dart';
+import '../home/sales_home_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -27,7 +29,7 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _handleLogin() async {
+  Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) return;
 
     final authProvider = context.read<AuthProvider>();
@@ -59,6 +61,13 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  void _applyQuickAccount(String username, String password) {
+    setState(() {
+      _usernameController.text = username;
+      _passwordController.text = password;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
@@ -68,174 +77,185 @@ class _LoginScreenState extends State<LoginScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Logo / Header
-                  Container(
-                    width: 80,
-                    height: 80,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.3),
-                          blurRadius: 15,
-                          offset: const Offset(0, 5),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'PT M21 CORPORATION',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.9,
+                              color: AppColors.primary,
+                            ),
+                          ),
                         ),
+                        const SizedBox(width: 8),
+                        const ThemeToggleButton(),
                       ],
                     ),
-                    child: const Icon(
-                      Icons.storefront_rounded,
-                      size: 44,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  const Text(
-                    'M21 Sales App',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Sistem Otomasi Penjualan & Distribusi Terpadu',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 36),
-
-                  // Username Input
-                  TextFormField(
-                    controller: _usernameController,
-                    decoration: const InputDecoration(
-                      labelText: 'Username',
-                      hintText: 'Masukkan username Anda',
-                      prefixIcon: Icon(Icons.person_outline),
-                    ),
-                    validator: (val) {
-                      if (val == null || val.trim().isEmpty) {
-                        return 'Username wajib diisi';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Password Input
-                  TextFormField(
-                    controller: _passwordController,
-                    obscureText: _obscurePassword,
-                    decoration: InputDecoration(
-                      labelText: 'Kata Sandi',
-                      hintText: 'Masukkan kata sandi',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscurePassword ? Icons.visibility_off : Icons.visibility,
-                          color: AppColors.textSecondary,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            _obscurePassword = !_obscurePassword;
-                          });
-                        },
+                    const SizedBox(height: 6),
+                    Text(
+                      'M21 Sales App',
+                      style: TextStyle(
+                        fontFamily: AppTheme.displayFontFamily,
+                        fontSize: 26,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.5,
+                        color: AppColors.textPrimary,
                       ),
                     ),
-                    validator: (val) {
-                      if (val == null || val.isEmpty) {
-                        return 'Kata sandi wajib diisi';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 28),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Masuk untuk mencatat kunjungan toko, pesanan, dan penagihan.',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
 
-                  // Submit Button
-                  ElevatedButton(
-                    onPressed: authProvider.isLoading ? null : _handleLogin,
-                    child: authProvider.isLoading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: Colors.white,
+                    SculptedCard(
+                      radius: 10,
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextFormField(
+                            controller: _usernameController,
+                            textInputAction: TextInputAction.next,
+                            decoration: const InputDecoration(
+                              labelText: 'Username',
+                              hintText: 'Masukkan username Anda',
+                              prefixIcon: Icon(Icons.person_outline_rounded),
                             ),
-                          )
-                        : const Text(
-                            'Masuk ke Sistem',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) {
+                                return 'Username wajib diisi';
+                              }
+                              return null;
+                            },
                           ),
-                  ),
-                  const SizedBox(height: 16),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 8,
-                    children: [
-                      ActionChip(
-                        label: const Text('Sales 1', style: TextStyle(fontSize: 12)),
-                        onPressed: () {
-                          _usernameController.text = 'sales1';
-                          _passwordController.text = 'sales123';
-                        },
-                      ),
-                      ActionChip(
-                        label: const Text('Sales 2', style: TextStyle(fontSize: 12)),
-                        onPressed: () {
-                          _usernameController.text = 'sales2';
-                          _passwordController.text = 'sales123';
-                        },
-                      ),
-                      ActionChip(
-                        label: const Text('Admin', style: TextStyle(fontSize: 12)),
-                        onPressed: () {
-                          _usernameController.text = 'admin';
-                          _passwordController.text = 'admin123';
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
+                          const SizedBox(height: 14),
 
-                  // Info Footer & Server Config
-                  const Text(
-                    'PT M21 Corporation • Versi 1.0.0',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  ValueListenableBuilder<String>(
-                    valueListenable: ApiEndpoints.hostNotifier,
-                    builder: (context, host, _) {
-                      return Center(
-                        child: TextButton.icon(
-                          icon: const Icon(Icons.wifi_tethering, size: 16),
-                          label: Text(
-                            'Server: $host:${ApiEndpoints.serverPort} (Atur)',
-                            style: const TextStyle(fontSize: 12),
+                          TextFormField(
+                            controller: _passwordController,
+                            obscureText: _obscurePassword,
+                            textInputAction: TextInputAction.done,
+                            onFieldSubmitted: (_) => authProvider.isLoading ? null : _handleLogin(),
+                            decoration: InputDecoration(
+                              labelText: 'Kata Sandi',
+                              hintText: 'Masukkan kata sandi',
+                              prefixIcon: const Icon(Icons.lock_outline_rounded),
+                              suffixIcon: IconButton(
+                                tooltip: _obscurePassword ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi',
+                                icon: Icon(
+                                  _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                  color: AppColors.textSecondary,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    _obscurePassword = !_obscurePassword;
+                                  });
+                                },
+                              ),
+                            ),
+                            validator: (val) {
+                              if (val == null || val.isEmpty) {
+                                return 'Kata sandi wajib diisi';
+                              }
+                              return null;
+                            },
                           ),
-                          onPressed: () => ServerConfigDialog.show(context),
-                        ),
-                      );
-                    },
-                  ),
-                ],
+                          const SizedBox(height: 22),
+
+                          ElevatedButton(
+                            onPressed: authProvider.isLoading ? null : _handleLogin,
+                            child: authProvider.isLoading
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.5,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text('Masuk ke Sistem'),
+                          ),
+                          const SizedBox(height: 20),
+                          const Divider(),
+                          const SizedBox(height: 14),
+
+                          Text(
+                            'Isi Cepat Akun Demo:',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              TactileFilterChip(
+                                label: 'Sales 1',
+                                selected: _usernameController.text == 'sales1',
+                                onTap: () => _applyQuickAccount('sales1', 'sales123'),
+                              ),
+                              TactileFilterChip(
+                                label: 'Sales 2',
+                                selected: _usernameController.text == 'sales2',
+                                onTap: () => _applyQuickAccount('sales2', 'sales123'),
+                              ),
+                              TactileFilterChip(
+                                label: 'Admin',
+                                selected: _usernameController.text == 'admin',
+                                onTap: () => _applyQuickAccount('admin', 'admin123'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    ValueListenableBuilder<String>(
+                      valueListenable: ApiEndpoints.hostNotifier,
+                      builder: (context, host, _) {
+                        return Center(
+                          child: TextButton.icon(
+                            icon: const Icon(Icons.wifi_tethering_rounded, size: 17),
+                            label: Text('Server: $host:${ApiEndpoints.serverPort} (Atur)'),
+                            onPressed: () => ServerConfigDialog.show(context),
+                          ),
+                        );
+                      },
+                    ),
+                    Text(
+                      'PT M21 Corporation, Versi 1.0.0',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

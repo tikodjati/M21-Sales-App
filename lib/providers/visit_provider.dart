@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
+import 'package:geolocator/geolocator.dart';
 import '../core/constants/api_endpoints.dart';
 import '../core/network/api_client.dart';
 import '../core/utils/location_helper.dart';
@@ -7,14 +8,23 @@ import '../data/models/store_model.dart';
 
 class VisitProvider extends ChangeNotifier {
   final ApiClient _apiClient;
-  bool _isLoading = false;
+  final Future<Position?> Function()? positionFetcher;
+  int? _checkingInStoreId;
+  int? _cancellingStoreId;
   String? _errorMessage;
   int? _activeVisitId;
   StoreModel? _activeStore;
 
-  VisitProvider(this._apiClient);
+  VisitProvider(
+    this._apiClient, {
+    this.positionFetcher,
+  });
 
-  bool get isLoading => _isLoading;
+  bool get isLoading => _checkingInStoreId != null;
+  int? get checkingInStoreId => _checkingInStoreId;
+  bool isCheckingInStore(int storeId) => _checkingInStoreId == storeId;
+  bool get isCancelling => _cancellingStoreId != null;
+  bool isCancellingStore(int storeId) => _cancellingStoreId == storeId;
   String? get errorMessage => _errorMessage;
   int? get activeVisitId => _activeVisitId;
   StoreModel? get activeStore => _activeStore;
@@ -22,17 +32,16 @@ class VisitProvider extends ChangeNotifier {
 
   /// Melakukan validasi check-in kehadiran di toko dengan verifikasi GPS radius (<= 100m)
   Future<bool> checkIn(StoreModel store) async {
-    _isLoading = true;
+    if (_checkingInStoreId != null) return false;
+    _checkingInStoreId = store.id;
     _errorMessage = null;
     notifyListeners();
 
     try {
       // 1. Ambil koordinat GPS perangkat sales terkini
-      final currentPos = await LocationHelper.getCurrentPosition();
+      final currentPos = await (positionFetcher ?? LocationHelper.getCurrentPosition)();
       if (currentPos == null) {
         _errorMessage = 'Tidak dapat mendeteksi lokasi GPS Anda. Pastikan layanan GPS diaktifkan.';
-        _isLoading = false;
-        notifyListeners();
         return false;
       }
 
@@ -49,8 +58,6 @@ class VisitProvider extends ChangeNotifier {
         _errorMessage =
             'Check-in gagal! Anda berada ${distance.toStringAsFixed(1)} meter dari toko. '
             'Batas toleransi maksimal adalah 100 meter.';
-        _isLoading = false;
-        notifyListeners();
         return false;
       }
 
@@ -68,13 +75,9 @@ class VisitProvider extends ChangeNotifier {
       if (response.statusCode == 200 || response.statusCode == 201) {
         _activeVisitId = response.data['visit_id'] ?? response.data['id'] ?? 1;
         _activeStore = store;
-        _isLoading = false;
-        notifyListeners();
         return true;
       } else {
         _errorMessage = response.data['message'] ?? 'Check-in gagal diproses oleh server.';
-        _isLoading = false;
-        notifyListeners();
         return false;
       }
     } on DioException catch (e) {
@@ -82,18 +85,57 @@ class VisitProvider extends ChangeNotifier {
         e,
         fallback: 'Terjadi kesalahan jaringan saat check-in.',
       );
-      _isLoading = false;
-      notifyListeners();
       return false;
     } catch (e) {
       _errorMessage = 'Gagal melakukan check-in: $e';
-      _isLoading = false;
-      notifyListeners();
       return false;
+    } finally {
+      _checkingInStoreId = null;
+      notifyListeners();
+    }
+  }
+
+  /// Membatalkan check-in kunjungan aktif pada server dan membersihkan sesi lokal
+  Future<bool> cancelCheckIn() async {
+    final visitId = _activeVisitId;
+    final store = _activeStore;
+    if (visitId == null || store == null || isLoading || isCancelling) {
+      return false;
+    }
+
+    _cancellingStoreId = store.id;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _apiClient.dio.post(ApiEndpoints.cancelCheckIn(visitId));
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        _activeVisitId = null;
+        _activeStore = null;
+        return true;
+      } else {
+        _errorMessage = response.data['message'] ?? 'Gagal membatalkan check-in kunjungan.';
+        return false;
+      }
+    } on DioException catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(
+        e,
+        fallback: 'Terjadi kesalahan jaringan saat membatalkan check-in.',
+      );
+      return false;
+    } catch (e) {
+      _errorMessage = 'Gagal membatalkan check-in: $e';
+      return false;
+    } finally {
+      _cancellingStoreId = null;
+      notifyListeners();
     }
   }
 
   void clearActiveVisit() {
+    _checkingInStoreId = null;
+    _cancellingStoreId = null;
+    _errorMessage = null;
     _activeVisitId = null;
     _activeStore = null;
     notifyListeners();
