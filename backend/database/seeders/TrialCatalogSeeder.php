@@ -54,9 +54,34 @@ class TrialCatalogSeeder extends Seeder
                 continue;
             }
             $existingNames[$name] = true;
+            $sku = $item['sku'] ?? null;
+            $principle = $item['principle'] ?? null;
+            $category = $item['category'] ?? null;
+            $rawDesc = trim((string) ($item['description'] ?? ''));
+            $notes = [];
+            if ($rawDesc !== '') {
+                foreach (array_map('trim', explode('|', $rawDesc)) as $part) {
+                    if ($part === '') {
+                        continue;
+                    }
+                    if (preg_match('/^Kode:\s*(.+)$/i', $part, $m)) {
+                        $sku = $sku ?: trim($m[1]);
+                    } elseif (preg_match('/^Principle:\s*(.+)$/i', $part, $m)) {
+                        $principle = $principle ?: trim($m[1]);
+                    } elseif (preg_match('/^Kategori:\s*(.+)$/i', $part, $m)) {
+                        $category = $category ?: trim($m[1]);
+                    } elseif (!preg_match('/^Isi:\s*(.+)$/i', $part)) {
+                        $notes[] = $part;
+                    }
+                }
+            }
+
             $toInsert[] = [
                 'product_name' => $name,
-                'description' => $item['description'] ?? null,
+                'sku' => $sku !== '' ? $sku : null,
+                'principle' => $principle !== '' ? $principle : null,
+                'category' => $category !== '' ? $category : null,
+                'description' => !empty($notes) ? implode(' | ', $notes) : null,
                 'packs_per_box' => $item['packs_per_box'] ?? null,
                 'pcs_per_box' => $item['pcs_per_box'] ?? null,
                 'pcs_unit_label' => $item['pcs_unit_label'] ?? null,

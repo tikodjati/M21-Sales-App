@@ -29,20 +29,25 @@ class AppServiceProvider extends ServiceProvider
             URL::forceScheme('https');
         }
 
-        // Auto-migrate & seed hanya jika database benar-benar masih kosong (hemat latensi cold start)
+        // Auto-migrate & seed jika database kosong atau belum memiliki kolom sku/principle/category
         if (!self::$bootstrapChecked && (getenv('VERCEL') || env('VERCEL'))) {
             self::$bootstrapChecked = true;
-            $marker = '/tmp/.m21_db_bootstrapped_v4';
+            $marker = '/tmp/.m21_db_bootstrapped_v5';
             if (!is_file($marker) && !empty(config('database.connections.pgsql.url'))) {
                 try {
                     $needsBootstrap = false;
+                    $needsSeed = false;
                     try {
-                        $needsBootstrap = DB::table('products')->count() === 0;
+                        $needsSeed = DB::table('products')->count() === 0;
+                        // Pastikan kolom metadata terstruktur sudah ada; jika belum, jalankan migrate
+                        DB::table('products')->select('sku')->limit(1)->first();
                     } catch (\Throwable) {
                         $needsBootstrap = true;
                     }
-                    if ($needsBootstrap) {
+                    if ($needsBootstrap || $needsSeed) {
                         Artisan::call('migrate', ['--force' => true]);
+                    }
+                    if ($needsSeed) {
                         Artisan::call('db:seed', ['--class' => 'TrialCatalogSeeder', '--force' => true]);
                     }
                     @file_put_contents($marker, date('c'));

@@ -98,7 +98,9 @@ class ApplyPriceListPdfLimits extends Command
         $byCode = [];
         $byName = [];
         foreach (Product::all() as $product) {
-            if (preg_match('/Kode:\s*([^|]+)/i', (string) $product->description, $m)) {
+            if (!empty($product->sku)) {
+                $byCode[$normCode($product->sku)] = $product;
+            } elseif (preg_match('/Kode:\s*([^|]+)/i', (string) $product->description, $m)) {
                 $byCode[$normCode($m[1])] = $product;
             }
             $byName[$normName($product->product_name)] = $product;
@@ -130,20 +132,8 @@ class ApplyPriceListPdfLimits extends Command
                 $packPopulated++;
             }
 
-            // Tambahkan ringkasan kemasan (Isi: ...) ke deskripsi tanpa duplikasi
-            $baseDesc = preg_replace('/\s*\|\s*Isi:\s*[^|]+$/i', '', trim((string) $product->description));
-            $packParts = [];
-            if ($packsPerBox > 0) {
-                $packParts[] = "{$packsPerBox} Pack";
-            }
-            if ($pcsPerBox > 0) {
-                $packParts[] = "{$pcsPerBox} {$pcsLabel}";
-            }
-            $isiText = !empty($packParts) ? 'Isi: ' . implode(' / ', $packParts) : '';
-            $newDesc = trim($baseDesc . ($isiText !== '' ? ($baseDesc !== '' ? ' | ' : '') . $isiText : ''));
-
             $product->update([
-                'description' => $newDesc !== '' ? $newDesc : null,
+                'sku' => $product->sku ?: $kode,
                 'packs_per_box' => $packsPerBox > 0 ? $packsPerBox : null,
                 'pcs_per_box' => $pcsPerBox > 0 ? $pcsPerBox : null,
                 'pcs_unit_label' => $pcsPerBox > 0 ? $pcsLabel : null,

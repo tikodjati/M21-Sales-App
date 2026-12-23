@@ -413,5 +413,45 @@ class AdminWebDashboardTest extends TestCase
         // Jalankan ulang -> tetap 147 tanpa duplikat
         $this->seed(\Database\Seeders\TrialCatalogSeeder::class);
         $this->assertEquals(147, Product::count());
+
+        // Pastikan kolom terstruktur (sku, principle, category) terisi dan description bersih dari string pipa lama
+        $ama = Product::where('sku', 'JGJ-AMA')->firstOrFail();
+        $this->assertEquals('ARUM MANIS ARIANA', $ama->principle);
+        $this->assertEquals('FOOD', $ama->category);
+        $this->assertEquals(10, $ama->packs_per_box);
+        $this->assertEquals(100, $ama->pcs_per_box);
+        $this->assertNull($ama->description);
+
+        // Admin dapat memfilter berdasarkan principle, kategori, dan satuan (Pack & Box vs Khusus Box)
+        $admin = User::where('username', 'admin')->firstOrFail();
+        $this->actingAs($admin);
+
+        $this->get('/admin/products?principle=' . urlencode('ARUM MANIS ARIANA'))
+            ->assertOk()
+            ->assertSee('ARUM MANIS ARBIE E1000')
+            ->assertSee('JGJ-AMA')
+            ->assertSee('10 Pack')
+            ->assertDontSee('KIKOYA BARBEQUE');
+
+        $this->get('/admin/products?unit=pack_box')
+            ->assertOk()
+            ->assertSee('Satuan: Pack &amp; Box', false);
+
+        $this->get('/admin/products?unit=box_only')
+            ->assertOk()
+            ->assertSee('Satuan: Khusus Box', false);
+
+        // API mobile mengembalikan metadata terstruktur tanpa membocorkan limit harga
+        $sales = $this->createSales('sales_meta', 'Sales Meta');
+        Sanctum::actingAs($sales);
+        $this->getJson('/api/products')
+            ->assertOk()
+            ->assertJsonFragment([
+                'sku' => 'JGJ-AMA',
+                'principle' => 'ARUM MANIS ARIANA',
+                'category' => 'FOOD',
+                'packaging_summary' => '10 Pack / 100 PCS',
+            ])
+            ->assertJsonMissingPath('data.0.limit_price_box');
     }
 }

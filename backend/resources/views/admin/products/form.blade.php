@@ -30,10 +30,60 @@
         @enderror
       </div>
 
+      <div class="form-grid">
+        <div class="field">
+          <label for="sku">Kode Produk / SKU (Opsional)</label>
+          <input id="sku" name="sku" type="text" class="input"
+            style="font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;"
+            value="{{ old('sku', $product->sku) }}"
+            placeholder="contoh: JGJ-AMA"
+            @error('sku') aria-invalid="true" aria-describedby="sku-error" @enderror>
+          @error('sku')
+            <p id="sku-error" class="field-error" role="alert">{{ $message }}</p>
+          @enderror
+        </div>
+
+        <div class="field">
+          <label for="category">Kategori (Opsional)</label>
+          <input id="category" name="category" type="text" list="category-options" class="input"
+            value="{{ old('category', $product->category) }}"
+            placeholder="contoh: FOOD"
+            @error('category') aria-invalid="true" aria-describedby="category-error" @enderror>
+          @if (!empty($categories))
+            <datalist id="category-options">
+              @foreach ($categories as $cat)
+                <option value="{{ $cat }}">
+              @endforeach
+            </datalist>
+          @endif
+          @error('category')
+            <p id="category-error" class="field-error" role="alert">{{ $message }}</p>
+          @enderror
+        </div>
+      </div>
+
       <div class="field">
-        <label for="description">Deskripsi / Keterangan (Opsional)</label>
+        <label for="principle">Principle / Pemasok (Opsional)</label>
+        <input id="principle" name="principle" type="text" list="principle-options" class="input"
+          value="{{ old('principle', $product->principle) }}"
+          placeholder="contoh: ARUM MANIS ARIANA"
+          @error('principle') aria-invalid="true" aria-describedby="principle-error" @enderror>
+        @if (!empty($principles))
+          <datalist id="principle-options">
+            @foreach ($principles as $p)
+              <option value="{{ $p }}">
+            @endforeach
+          </datalist>
+        @endif
+        @error('principle')
+          <p id="principle-error" class="field-error" role="alert">{{ $message }}</p>
+        @enderror
+      </div>
+
+      <div class="field">
+        <label for="description">Catatan Tambahan (Opsional)</label>
         <textarea id="description" name="description" class="textarea"
-          placeholder="Isi per pack/box, varian, atau catatan produk..."
+          placeholder="Catatan khusus varian, promo, atau keterangan tambahan..."
           @error('description') aria-invalid="true" aria-describedby="description-error" @enderror>{{ old('description', $product->description) }}</textarea>
         @error('description')
           <p id="description-error" class="field-error" role="alert">{{ $message }}</p>

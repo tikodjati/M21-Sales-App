@@ -11,6 +11,9 @@ class Product extends Model
 
     protected $fillable = [
         'product_name',
+        'sku',
+        'principle',
+        'category',
         'description',
         'packs_per_box',
         'pcs_per_box',

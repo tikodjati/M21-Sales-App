@@ -19,6 +19,13 @@ class ProductController extends Controller
                 return [
                     'id' => $product->id,
                     'product_name' => $product->product_name,
+                    'sku' => $product->sku,
+                    'principle' => $product->principle,
+                    'category' => $product->category,
+                    'packs_per_box' => $product->packs_per_box,
+                    'pcs_per_box' => $product->pcs_per_box,
+                    'pcs_unit_label' => $product->pcs_unit_label,
+                    'packaging_summary' => $product->packagingSummary(),
                     'description' => $product->description,
                     'price_pcs' => (float) $product->price_pcs,
                     'price_pack' => (float) $product->price_pack,

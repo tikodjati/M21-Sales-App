@@ -119,18 +119,6 @@ class ImportProductsExcel extends Command
                 $priceBox = $harga;
             }
 
-            $descParts = [];
-            if ($kode !== '') {
-                $descParts[] = "Kode: {$kode}";
-            }
-            if ($principle !== '') {
-                $descParts[] = "Principle: {$principle}";
-            }
-            if ($kategori !== '') {
-                $descParts[] = "Kategori: {$kategori}";
-            }
-            $description = implode(' | ', $descParts);
-
             // Produk dengan harga = 0 (bonus) atau stok = 0 dimasukkan sebagai Nonaktif agar sales tidak salah order.
             $isActive = ($harga > 0 && $qty > 0);
             if ($isActive) {
@@ -144,7 +132,9 @@ class ImportProductsExcel extends Command
             $product = Product::updateOrCreate(
                 ['product_name' => $nama],
                 [
-                    'description' => $description !== '' ? $description : null,
+                    'sku' => $kode !== '' ? $kode : null,
+                    'principle' => $principle !== '' ? $principle : null,
+                    'category' => $kategori !== '' ? $kategori : null,
                     'price_pcs' => 0,
                     'price_pack' => $pricePack,
                     'price_box' => $priceBox,

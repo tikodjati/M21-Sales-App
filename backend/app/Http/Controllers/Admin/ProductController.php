@@ -12,6 +12,9 @@ class ProductController extends Controller
     {
         $search = trim((string) $request->query('q', ''));
         $status = (string) $request->query('status', 'all');
+        $principle = trim((string) $request->query('principle', ''));
+        $category = trim((string) $request->query('category', ''));
+        $unit = (string) $request->query('unit', 'all');
 
         $query = Product::query()->orderByDesc('is_active')->orderBy('product_name');
 
@@ -21,10 +24,27 @@ class ProductController extends Controller
             $query->where('is_active', false);
         }
 
+        if ($principle !== '') {
+            $query->where('principle', $principle);
+        }
+
+        if ($category !== '') {
+            $query->where('category', $category);
+        }
+
+        if ($unit === 'pack_box') {
+            $query->where('price_pack', '>', 0);
+        } elseif ($unit === 'box_only') {
+            $query->where('price_pack', '<=', 0);
+        }
+
         if ($search !== '') {
             $pattern = '%' . mb_strtolower($search) . '%';
             $query->where(function ($q) use ($pattern) {
                 $q->whereRaw('LOWER(product_name) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(COALESCE(sku, \'\')) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(COALESCE(principle, \'\')) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(COALESCE(category, \'\')) LIKE ?', [$pattern])
                     ->orWhereRaw('LOWER(COALESCE(description, \'\')) LIKE ?', [$pattern]);
             });
         }
@@ -32,14 +52,13 @@ class ProductController extends Controller
         $products = $query->paginate(15)->withQueryString();
         $didYouMean = [];
         if ($search !== '' && $products->isEmpty()) {
-            $didYouMean = $this->buildProductSuggestions($search, $status, 6);
+            $didYouMean = $this->buildProductSuggestions($search, $status, 6, $principle, $category, $unit);
         }
 
-        $countRow = Product::query()
-            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(CASE WHEN is_active = true THEN 1 ELSE 0 END), 0) as active_count')
-            ->first();
-        $totalCount = (int) ($countRow->total_count ?? 0);
-        $activeCount = (int) ($countRow->active_count ?? 0);
+        // Ambil counts & opsi filter dalam query minimal (ramah serverless)
+        $metaRows = Product::query()->select(['is_active', 'principle', 'category'])->get();
+        $totalCount = $metaRows->count();
+        $activeCount = $metaRows->where('is_active', true)->count();
 
         $counts = [
             'all' => $totalCount,
@@ -47,13 +66,44 @@ class ProductController extends Controller
             'inactive' => max(0, $totalCount - $activeCount),
         ];
 
-        return view('admin.products.index', compact('products', 'search', 'status', 'counts', 'didYouMean'));
+        $principles = $metaRows->pluck('principle')
+            ->filter(fn ($v) => is_string($v) && trim($v) !== '')
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        $categories = $metaRows->pluck('category')
+            ->filter(fn ($v) => is_string($v) && trim($v) !== '')
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        $hasActiveFilter = $search !== '' || $principle !== '' || $category !== '' || $unit !== 'all';
+
+        return view('admin.products.index', compact(
+            'products',
+            'search',
+            'status',
+            'principle',
+            'category',
+            'unit',
+            'principles',
+            'categories',
+            'counts',
+            'didYouMean',
+            'hasActiveFilter'
+        ));
     }
 
     public function suggest(Request $request)
     {
         $search = trim((string) $request->query('q', ''));
         $status = (string) $request->query('status', 'all');
+        $principle = trim((string) $request->query('principle', ''));
+        $category = trim((string) $request->query('category', ''));
+        $unit = (string) $request->query('unit', 'all');
 
         if (mb_strlen($search) < 1) {
             return response()->json(['suggestions' => []]);
@@ -61,7 +111,7 @@ class ProductController extends Controller
 
         return response()->json([
             'query' => $search,
-            'suggestions' => $this->buildProductSuggestions($search, $status, 8),
+            'suggestions' => $this->buildProductSuggestions($search, $status, 8, $principle, $category, $unit),
         ]);
     }
 
@@ -70,6 +120,8 @@ class ProductController extends Controller
         return view('admin.products.form', [
             'product' => new Product(['is_active' => true]),
             'isEdit' => false,
+            'principles' => $this->distinctColumnValues('principle'),
+            'categories' => $this->distinctColumnValues('category'),
         ]);
     }
 
@@ -79,6 +131,9 @@ class ProductController extends Controller
 
         Product::create([
             'product_name' => $data['product_name'],
+            'sku' => $data['sku'] ?? null,
+            'principle' => $data['principle'] ?? null,
+            'category' => $data['category'] ?? null,
             'description' => $data['description'] ?? null,
             'packs_per_box' => $data['packs_per_box'] ?? null,
             'pcs_per_box' => $data['pcs_per_box'] ?? null,
@@ -101,6 +156,8 @@ class ProductController extends Controller
         return view('admin.products.form', [
             'product' => $product,
             'isEdit' => true,
+            'principles' => $this->distinctColumnValues('principle'),
+            'categories' => $this->distinctColumnValues('category'),
         ]);
     }
 
@@ -110,6 +167,9 @@ class ProductController extends Controller
 
         $product->update([
             'product_name' => $data['product_name'],
+            'sku' => $data['sku'] ?? null,
+            'principle' => $data['principle'] ?? null,
+            'category' => $data['category'] ?? null,
             'description' => $data['description'] ?? null,
             'packs_per_box' => $data['packs_per_box'] ?? null,
             'pcs_per_box' => $data['pcs_per_box'] ?? null,
@@ -142,6 +202,9 @@ class ProductController extends Controller
         $rawLimitBox = $this->normalizeMoney($request->input('limit_price_box'));
 
         $request->merge([
+            'sku' => trim((string) $request->input('sku', '')) ?: null,
+            'principle' => trim((string) $request->input('principle', '')) ?: null,
+            'category' => trim((string) $request->input('category', '')) ?: null,
             'price_pack' => $rawPack === '' ? 0 : $rawPack,
             'price_box' => $this->normalizeMoney($request->input('price_box')),
             'limit_price_pack' => $rawLimitPack === '' ? null : $rawLimitPack,
@@ -152,6 +215,9 @@ class ProductController extends Controller
 
         return $request->validate([
             'product_name' => 'required|string|max:160',
+            'sku' => 'nullable|string|max:64',
+            'principle' => 'nullable|string|max:120',
+            'category' => 'nullable|string|max:80',
             'description' => 'nullable|string|max:1000',
             'packs_per_box' => 'nullable|integer|min:1|max:10000',
             'pcs_per_box' => 'nullable|integer|min:1|max:100000',
@@ -168,13 +234,30 @@ class ProductController extends Controller
         ]);
     }
 
+    private function distinctColumnValues(string $column): array
+    {
+        return Product::query()
+            ->whereNotNull($column)
+            ->where($column, '!=', '')
+            ->distinct()
+            ->orderBy($column)
+            ->pluck($column)
+            ->all();
+    }
+
     private function normalizeMoney($value): string
     {
         return preg_replace('/[^0-9]/', '', (string) $value);
     }
 
-    private function buildProductSuggestions(string $search, string $status = 'all', int $limit = 8): array
-    {
+    private function buildProductSuggestions(
+        string $search,
+        string $status = 'all',
+        int $limit = 8,
+        string $principle = '',
+        string $category = '',
+        string $unit = 'all'
+    ): array {
         $needle = mb_strtolower(trim($search));
         if ($needle === '') {
             return [];
@@ -186,6 +269,9 @@ class ProductController extends Controller
         $query = Product::query()->select([
             'id',
             'product_name',
+            'sku',
+            'principle',
+            'category',
             'description',
             'price_pack',
             'price_box',
@@ -197,11 +283,27 @@ class ProductController extends Controller
         } elseif ($status === 'inactive') {
             $query->where('is_active', false);
         }
+        if ($principle !== '') {
+            $query->where('principle', $principle);
+        }
+        if ($category !== '') {
+            $query->where('category', $category);
+        }
+        if ($unit === 'pack_box') {
+            $query->where('price_pack', '>', 0);
+        } elseif ($unit === 'box_only') {
+            $query->where('price_pack', '<=', 0);
+        }
 
         $candidates = [];
         foreach ($query->get() as $product) {
             $nameLower = mb_strtolower((string) $product->product_name);
-            $descLower = mb_strtolower((string) ($product->description ?? ''));
+            $metaLower = mb_strtolower(implode(' ', array_filter([
+                $product->sku,
+                $product->principle,
+                $product->category,
+                $product->description,
+            ])));
             $nameCollapsed = preg_replace('/(.)\1+/u', '$1', $nameLower);
             $words = array_values(array_filter(preg_split('/[\s\-_\/]+/u', $nameLower) ?: []));
 
@@ -214,12 +316,12 @@ class ProductController extends Controller
                 $score = 92;
             } elseif (str_contains($nameLower, $needle)) {
                 $score = 84;
-            } elseif ($descLower !== '' && str_contains($descLower, $needle)) {
+            } elseif ($metaLower !== '' && str_contains($metaLower, $needle)) {
                 $score = 72;
             } elseif (count($needleTokens) > 1) {
                 $allFound = true;
                 foreach ($needleTokens as $tok) {
-                    if (!str_contains($nameLower, $tok) && !str_contains($descLower, $tok)) {
+                    if (!str_contains($nameLower, $tok) && !str_contains($metaLower, $tok)) {
                         $allFound = false;
                         break;
                     }
@@ -264,15 +366,11 @@ class ProductController extends Controller
                 $score += 2;
             }
 
-            $kode = null;
-            if (preg_match('/Kode:\s*([^|]+)/i', (string) $product->description, $m)) {
-                $kode = trim($m[1]);
-            }
-
             $candidates[] = [
                 'id' => $product->id,
                 'product_name' => $product->product_name,
-                'kode' => $kode,
+                'kode' => $product->sku,
+                'principle' => $product->principle,
                 'price_pack' => (float) $product->price_pack,
                 'price_box' => (float) $product->price_box,
                 'is_active' => (bool) $product->is_active,

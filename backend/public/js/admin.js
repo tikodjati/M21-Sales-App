@@ -151,6 +151,16 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  // Auto-submit dropdown filters on Master Produk
+  document.querySelectorAll('select[data-auto-submit]').forEach((sel) => {
+    sel.addEventListener('change', () => {
+      if (sel.form) {
+        startProgress();
+        sel.form.submit();
+      }
+    });
+  });
+
   // Live Product Search Autocomplete (exact + typo-tolerant suggestions)
   const suggestInput = document.querySelector('[data-product-suggest]');
   const suggestPanel = document.getElementById('product-suggest-list');
@@ -159,6 +169,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if (suggestInput && suggestPanel && productSearchForm) {
     const suggestUrl = suggestInput.dataset.suggestUrl || '';
     const suggestStatus = suggestInput.dataset.suggestStatus || 'all';
+    const suggestPrinciple = suggestInput.dataset.suggestPrinciple || '';
+    const suggestCategory = suggestInput.dataset.suggestCategory || '';
+    const suggestUnit = suggestInput.dataset.suggestUnit || 'all';
     let debounceTimer = null;
     let abortCtrl = null;
     let currentItems = [];
@@ -350,7 +363,7 @@ document.addEventListener('DOMContentLoaded', () => {
         closePanel();
         return;
       }
-      const cacheKey = suggestStatus + ':' + q.toLowerCase();
+      const cacheKey = [suggestStatus, suggestPrinciple, suggestCategory, suggestUnit, q.toLowerCase()].join('|');
       if (suggestCache.has(cacheKey)) {
         renderSuggestions(q, suggestCache.get(cacheKey));
         return;
@@ -365,6 +378,15 @@ document.addEventListener('DOMContentLoaded', () => {
         url.searchParams.set('q', q);
         if (suggestStatus && suggestStatus !== 'all') {
           url.searchParams.set('status', suggestStatus);
+        }
+        if (suggestPrinciple) {
+          url.searchParams.set('principle', suggestPrinciple);
+        }
+        if (suggestCategory) {
+          url.searchParams.set('category', suggestCategory);
+        }
+        if (suggestUnit && suggestUnit !== 'all') {
+          url.searchParams.set('unit', suggestUnit);
         }
         const res = await fetch(url.toString(), {
           headers: { Accept: 'application/json' },

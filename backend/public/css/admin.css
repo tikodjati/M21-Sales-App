@@ -1327,6 +1327,132 @@ html.dark .suggest-panel {
   .cmd-trigger-label, .cmd-trigger .kbd { display: none; }
 }
 
+/* Structured Product Filters & Metadata Tags */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.filter-search {
+  flex: 1 1 250px;
+  max-width: 340px;
+}
+
+.filter-select {
+  flex: 0 1 220px;
+  min-width: 170px;
+  max-width: 240px;
+}
+
+.filter-select-sm {
+  flex: 0 1 155px;
+  min-width: 138px;
+  max-width: 175px;
+}
+
+.active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 12px;
+}
+
+.active-filters-label {
+  color: var(--text-muted);
+  font-weight: 500;
+  margin-right: 2px;
+}
+
+.active-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--accent-soft);
+  color: var(--accent-default);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.active-chip:hover {
+  border-color: var(--accent-default);
+}
+
+.active-filters-count {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.prod-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.sku-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-default);
+  color: var(--text-body);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.cat-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-default);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  transition: opacity 120ms ease;
+}
+
+.cat-tag:hover {
+  opacity: 0.85;
+}
+
+.meta-filter-link {
+  color: var(--text-body);
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.meta-filter-link:hover {
+  color: var(--accent-default);
+  text-decoration: underline;
+}
+
+.pack-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
 /* Top Navigation Progress Bar */
 .nav-progress-bar {
   position: fixed;
