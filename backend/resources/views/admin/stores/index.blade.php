@@ -66,7 +66,10 @@
               <tr>
                 <td>
                   <div class="fw-600" style="color:var(--text-primary);">{{ $store->store_name }}</div>
-                  <div class="text-muted tabular" style="font-size:12px;">{{ $store->owner_name }} | {{ $store->phone_number }}</div>
+                  <div class="meta-stack" style="margin-top:2px;">
+                    <span>{{ $store->owner_name }}</span>
+                    <span class="tabular">{{ $store->phone_number }}</span>
+                  </div>
                 </td>
                 <td style="max-width:300px;">
                   <div style="font-size:12.5px; color:var(--text-body);">{{ $store->address }}</div>

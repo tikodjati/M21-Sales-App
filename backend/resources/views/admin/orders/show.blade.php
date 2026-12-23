@@ -6,9 +6,13 @@
   <div class="page-header">
     <div>
       <h1 class="page-title">Pesanan #{{ $order->order_number }}</h1>
-      <p class="page-subtitle">
-        {{ $order->store?->store_name ?? 'Toko' }} | Sales: {{ $order->user?->name ?? 'Sales' }} | {{ $order->created_at->format('d M Y, H:i') }}
-      </p>
+      <div class="page-subtitle meta-row" style="font-size:13px;">
+        <span>{{ $order->store?->store_name ?? 'Toko' }}</span>
+        <span class="meta-dot" aria-hidden="true">&middot;</span>
+        <span>Sales: {{ $order->user?->name ?? 'Sales' }}</span>
+        <span class="meta-dot" aria-hidden="true">&middot;</span>
+        <span class="tabular">{{ $order->created_at->format('d M Y, H:i') }}</span>
+      </div>
     </div>
     <a href="{{ route('admin.orders.index') }}" class="btn btn-outline">Kembali ke Pesanan</a>
   </div>
@@ -210,8 +214,9 @@
       <section class="card">
         <h2 class="card-title" style="margin-bottom:8px;">Informasi Toko</h2>
         <div class="fw-600" style="color:var(--text-primary);">{{ $order->store?->store_name ?? '-' }}</div>
-        <div class="text-muted" style="font-size:12.5px; margin-top:4px;">
-          PIC: {{ $order->store?->owner_name ?? '-' }} | {{ $order->store?->phone_number ?? '-' }}
+        <div class="meta-stack" style="margin-top:6px; font-size:12.5px;">
+          <span>PIC: {{ $order->store?->owner_name ?? '-' }}</span>
+          <span class="tabular">{{ $order->store?->phone_number ?? '-' }}</span>
         </div>
         <div class="text-muted" style="font-size:12.5px; margin-top:6px;">
           {{ $order->store?->address ?? '-' }}

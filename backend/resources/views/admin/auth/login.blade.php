@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Masuk Admin | M21 Admin</title>
+  <title>Masuk Admin &middot; M21 Admin</title>
   <script>
     (function(){try{if(localStorage.getItem('m21_theme')==='dark'){document.documentElement.classList.add('dark');}}catch(_){}})();
   </script>
@@ -26,7 +26,7 @@
       </div>
 
       <div style="font-size:12px; color:#94A3B8;">
-        PT M21 Corporation | Panel Administrasi Distribusi
+        PT M21 Corporation &middot; Panel Administrasi Distribusi
       </div>
     </section>
 

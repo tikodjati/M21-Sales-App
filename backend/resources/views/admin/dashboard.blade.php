@@ -62,7 +62,10 @@
     <article class="kpi-card">
       <div class="kpi-label">Katalog &amp; Jaringan</div>
       <div class="kpi-value tabular">{{ $stats['active_products'] }} Produk</div>
-      <div class="kpi-meta tabular">{{ $stats['total_stores'] }} toko | {{ $stats['active_sales'] }} sales aktif</div>
+      <div class="kpi-meta-pills">
+        <span class="kpi-meta-pill">{{ $stats['total_stores'] }} toko</span>
+        <span class="kpi-meta-pill">{{ $stats['active_sales'] }} sales aktif</span>
+      </div>
     </article>
   </section>
 
@@ -105,8 +108,10 @@
                 <tr>
                   <td>
                     <div class="fw-600" style="color:var(--text-primary);">#{{ $order->order_number }}</div>
-                    <div class="text-muted" style="font-size:12px;">
-                      {{ $order->store?->store_name ?? 'Toko' }} | {{ $order->user?->name ?? 'Sales' }}
+                    <div class="meta-row">
+                      <span>{{ $order->store?->store_name ?? 'Toko' }}</span>
+                      <span class="meta-dot" aria-hidden="true">&middot;</span>
+                      <span>{{ $order->user?->name ?? 'Sales' }}</span>
                     </div>
                   </td>
                   <td><span class="badge">{{ strtoupper($p?->payment_method ?? 'cash') }}</span></td>
@@ -167,8 +172,10 @@
                 <tr>
                   <td>
                     <div class="fw-600" style="color:var(--text-primary);">{{ $order->store?->store_name ?? 'Toko' }}</div>
-                    <div class="text-muted" style="font-size:12px;">
-                      #{{ $order->order_number }} | JT: {{ $order->payment?->due_date?->format('d M Y') ?? '-' }}
+                    <div class="meta-row tabular">
+                      <span>#{{ $order->order_number }}</span>
+                      <span class="meta-dot" aria-hidden="true">&middot;</span>
+                      <span>Jatuh tempo {{ $order->payment?->due_date?->format('d M Y') ?? '-' }}</span>
                     </div>
                   </td>
                   <td class="text-right tabular fw-600" style="color:var(--status-danger-text);">

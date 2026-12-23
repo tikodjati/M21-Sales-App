@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>@yield('title', 'Dashboard') | M21 Admin</title>
+  <title>@yield('title', 'Dashboard') &middot; M21 Admin</title>
   <script>
     (function(){try{if(localStorage.getItem('m21_theme')==='dark'){document.documentElement.classList.add('dark');}}catch(_){}})();
   </script>
@@ -142,7 +142,7 @@
         @yield('content')
 
         <footer class="main-footer">
-          <span>PT M21 Corporation | Panel Administrasi Distribusi</span>
+          <span>PT M21 Corporation &middot; Panel Administrasi Distribusi</span>
           <span>Data tersinkron langsung dengan aplikasi Android sales</span>
         </footer>
       </div>
