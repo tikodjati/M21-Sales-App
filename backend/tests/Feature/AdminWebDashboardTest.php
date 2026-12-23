@@ -388,7 +388,7 @@ class AdminWebDashboardTest extends TestCase
 
     public function test_trial_catalog_seeder_populates_accounts_and_147_products_idempotently(): void
     {
-        // Simulasikan kondisi tabel baru terisi sebagian (mis. timeout setelah 2 produk)
+        // Simulasikan kondisi tabel baru terisi sebagian + ada baris duplikat (race condition)
         Product::create([
             'product_name' => 'JOOYNORI RUMPUT LAUT ORIGINAL_5X13_4GR',
             'description' => 'Custom Admin Edit',

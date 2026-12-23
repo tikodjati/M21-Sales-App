@@ -73,7 +73,7 @@ class TrialCatalogSeeder extends Seeder
 
         if (!empty($toInsert)) {
             foreach (array_chunk($toInsert, 100) as $chunk) {
-                Product::insert($chunk);
+                Product::insertOrIgnore($chunk);
             }
         }
     }

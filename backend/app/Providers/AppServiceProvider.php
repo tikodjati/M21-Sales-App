@@ -31,7 +31,7 @@ class AppServiceProvider extends ServiceProvider
         // Auto-migrate & seed 147 produk secara idempoten sekali saat cold start di Vercel
         if (!self::$bootstrapChecked && (getenv('VERCEL') || env('VERCEL'))) {
             self::$bootstrapChecked = true;
-            $marker = '/tmp/.m21_db_bootstrapped_v3';
+            $marker = '/tmp/.m21_db_bootstrapped_v4';
             if (!is_file($marker) && !empty(config('database.connections.pgsql.url'))) {
                 try {
                     Artisan::call('migrate', ['--force' => true]);
