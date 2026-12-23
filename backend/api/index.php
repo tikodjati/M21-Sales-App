@@ -54,6 +54,17 @@ $setEnv = static function (string $key, string $value): void {
     $_SERVER[$key] = $value;
 };
 
+$setEnvDefault = static function (string $key, string $value) use ($setEnv): void {
+    $current = getenv($key);
+    if ($current === false || $current === '') {
+        $current = $_ENV[$key] ?? $_SERVER[$key] ?? '';
+    }
+    if (!is_string($current) || trim($current) === '') {
+        $setEnv($key, $value);
+    }
+};
+
+// Default konfigurasi serverless Vercel (dipindah dari vercel.json agar tidak menimpa Environment Variables Dashboard)
 $setEnv('VERCEL', '1');
 $setEnv('VIEW_COMPILED_PATH', '/tmp/storage/framework/views');
 $setEnv('APP_SERVICES_CACHE', '/tmp/bootstrap/cache/services.php');
@@ -61,6 +72,18 @@ $setEnv('APP_PACKAGES_CACHE', '/tmp/bootstrap/cache/packages.php');
 $setEnv('APP_CONFIG_CACHE', '/tmp/bootstrap/cache/config.php');
 $setEnv('APP_ROUTES_CACHE', '/tmp/bootstrap/cache/routes.php');
 $setEnv('APP_EVENTS_CACHE', '/tmp/bootstrap/cache/events.php');
+
+$setEnvDefault('APP_NAME', 'M21 Sales System');
+$setEnvDefault('APP_ENV', 'production');
+$setEnvDefault('APP_DEBUG', 'false');
+$setEnvDefault('LOG_CHANNEL', 'stderr');
+$setEnvDefault('LOG_LEVEL', 'warning');
+$setEnvDefault('DB_CONNECTION', 'pgsql');
+$setEnvDefault('SESSION_DRIVER', 'cookie');
+$setEnvDefault('SESSION_LIFETIME', '120');
+$setEnvDefault('SESSION_SECURE_COOKIE', 'true');
+$setEnvDefault('CACHE_STORE', 'array');
+$setEnvDefault('QUEUE_CONNECTION', 'sync');
 
 // 4. Normalisasi Neon DATABASE_URL / DB_URL / POSTGRES_URL (case-insensitive & toleran format psql '...')
 $allEnv = array_merge(getenv() ?: [], $_ENV, $_SERVER);
