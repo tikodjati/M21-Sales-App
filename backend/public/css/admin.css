@@ -1327,6 +1327,30 @@ html.dark .suggest-panel {
   .cmd-trigger-label, .cmd-trigger .kbd { display: none; }
 }
 
+/* Top Navigation Progress Bar */
+.nav-progress-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 2.5px;
+  width: 0;
+  background: var(--accent-default);
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0;
+  transition: width 260ms ease, opacity 180ms ease;
+}
+
+.nav-progress-bar.is-loading {
+  opacity: 1;
+  width: 72%;
+}
+
+.nav-progress-bar.is-finishing {
+  opacity: 1;
+  width: 100%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation: none !important;

@@ -35,10 +35,16 @@ class ProductController extends Controller
             $didYouMean = $this->buildProductSuggestions($search, $status, 6);
         }
 
+        $countRow = Product::query()
+            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(CASE WHEN is_active = true THEN 1 ELSE 0 END), 0) as active_count')
+            ->first();
+        $totalCount = (int) ($countRow->total_count ?? 0);
+        $activeCount = (int) ($countRow->active_count ?? 0);
+
         $counts = [
-            'all' => Product::count(),
-            'active' => Product::where('is_active', true)->count(),
-            'inactive' => Product::where('is_active', false)->count(),
+            'all' => $totalCount,
+            'active' => $activeCount,
+            'inactive' => max(0, $totalCount - $activeCount),
         ];
 
         return view('admin.products.index', compact('products', 'search', 'status', 'counts', 'didYouMean'));

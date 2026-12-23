@@ -8,6 +8,8 @@ use App\Models\Product;
 use App\Models\Store;
 use App\Models\User;
 
+use Illuminate\Support\Facades\DB;
+
 class DashboardController extends Controller
 {
     public function index()
@@ -41,6 +43,14 @@ class DashboardController extends Controller
             return $o->items->contains(fn ($item) => $item->is_discount_requested && (float) $item->discount_percentage <= 0);
         })->count();
 
+        $meta = DB::selectOne("
+            SELECT
+                (SELECT COUNT(*) FROM products WHERE is_active = true) AS active_products,
+                (SELECT COUNT(*) FROM products) AS total_products,
+                (SELECT COUNT(*) FROM stores) AS total_stores,
+                (SELECT COUNT(*) FROM users WHERE role = 'sales' AND status = 'active') AS active_sales
+        ");
+
         $stats = [
             'total_omzet' => $totalOmzet,
             'today_orders' => $todayOrdersCount,
@@ -51,10 +61,10 @@ class DashboardController extends Controller
             'tempo_total' => $activeTempoTotal,
             'pending_transfer' => $pendingTransferCount,
             'pending_discount' => $pendingDiscountCount,
-            'active_products' => Product::where('is_active', true)->count(),
-            'total_products' => Product::count(),
-            'total_stores' => Store::count(),
-            'active_sales' => User::where('role', 'sales')->where('status', 'active')->count(),
+            'active_products' => (int) ($meta->active_products ?? 0),
+            'total_products' => (int) ($meta->total_products ?? 0),
+            'total_stores' => (int) ($meta->total_stores ?? 0),
+            'active_sales' => (int) ($meta->active_sales ?? 0),
         ];
 
         $recentOrders = $allOrders->take(8);

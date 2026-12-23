@@ -1,4 +1,41 @@
 document.addEventListener('DOMContentLoaded', () => {
+  // Top navigation progress bar for instant click/submit feedback
+  const progressBar = document.createElement('div');
+  progressBar.className = 'nav-progress-bar';
+  progressBar.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(progressBar);
+
+  function startProgress() {
+    progressBar.classList.remove('is-finishing');
+    void progressBar.offsetWidth;
+    progressBar.classList.add('is-loading');
+  }
+
+  function resetProgress() {
+    progressBar.classList.remove('is-loading', 'is-finishing');
+  }
+
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const link = e.target.closest('a[href]');
+    if (!link) return;
+    if (link.hasAttribute('download') || (link.target && link.target !== '_self')) return;
+    const rawHref = link.getAttribute('href') || '';
+    if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:') || rawHref.startsWith('mailto:') || rawHref.startsWith('tel:')) return;
+    try {
+      const targetUrl = new URL(link.href, window.location.origin);
+      if (targetUrl.origin !== window.location.origin) return;
+      if (targetUrl.href === window.location.href) return;
+      startProgress();
+    } catch (_) {}
+  });
+
+  document.addEventListener('submit', (e) => {
+    if (!e.defaultPrevented) startProgress();
+  });
+
+  window.addEventListener('pageshow', resetProgress);
+
   // Light / Dark theme toggle (persisted in localStorage)
   function syncThemeButtons() {
     const isDark = document.documentElement.classList.contains('dark');
@@ -126,6 +163,17 @@ document.addEventListener('DOMContentLoaded', () => {
     let abortCtrl = null;
     let currentItems = [];
     let activeIndex = -1;
+    const suggestCache = new Map();
+
+    function showSearchingStatus(query) {
+      suggestPanel.textContent = '';
+      const info = document.createElement('div');
+      info.className = 'suggest-empty';
+      info.textContent = 'Mencari rekomendasi untuk "' + query + '"...';
+      suggestPanel.appendChild(info);
+      suggestPanel.hidden = false;
+      suggestInput.setAttribute('aria-expanded', 'true');
+    }
 
     function formatRp(amount) {
       const n = Math.round(Number(amount) || 0);
@@ -302,6 +350,13 @@ document.addEventListener('DOMContentLoaded', () => {
         closePanel();
         return;
       }
+      const cacheKey = suggestStatus + ':' + q.toLowerCase();
+      if (suggestCache.has(cacheKey)) {
+        renderSuggestions(q, suggestCache.get(cacheKey));
+        return;
+      }
+
+      showSearchingStatus(q);
       if (abortCtrl) abortCtrl.abort();
       abortCtrl = new AbortController();
 
@@ -317,7 +372,15 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         if (!res.ok) return;
         const data = await res.json();
-        renderSuggestions(q, Array.isArray(data.suggestions) ? data.suggestions : []);
+        const items = Array.isArray(data.suggestions) ? data.suggestions : [];
+        if (suggestCache.size > 60) {
+          const oldestKey = suggestCache.keys().next().value;
+          suggestCache.delete(oldestKey);
+        }
+        suggestCache.set(cacheKey, items);
+        if (suggestInput.value.trim().toLowerCase() === q.toLowerCase()) {
+          renderSuggestions(q, items);
+        }
       } catch (err) {
         if (err && err.name === 'AbortError') return;
       }
