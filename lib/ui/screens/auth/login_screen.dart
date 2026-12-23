@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/api_endpoints.dart';
@@ -18,8 +19,8 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _usernameController = TextEditingController(text: 'sales1');
-  final _passwordController = TextEditingController(text: 'sales123');
+  final _usernameController = TextEditingController(text: kDebugMode ? 'sales1' : '');
+  final _passwordController = TextEditingController(text: kDebugMode ? 'sales123' : '');
   bool _obscurePassword = true;
 
   @override
@@ -193,42 +194,43 @@ class _LoginScreenState extends State<LoginScreen> {
                                   )
                                 : const Text('Masuk ke Sistem'),
                           ),
-                          const SizedBox(height: 20),
-                          const Divider(),
-                          const SizedBox(height: 14),
-
-                          Text(
-                            'Isi Cepat Akun Demo:',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textSecondary,
+                          if (kDebugMode) ...[
+                            const SizedBox(height: 20),
+                            const Divider(),
+                            const SizedBox(height: 14),
+                            Text(
+                              'Isi Cepat Akun Demo:',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              TactileFilterChip(
-                                label: 'Sales 1',
-                                selected: _usernameController.text == 'sales1',
-                                onTap: () => _applyQuickAccount('sales1', 'sales123'),
-                              ),
-                              TactileFilterChip(
-                                label: 'Sales 2',
-                                selected: _usernameController.text == 'sales2',
-                                onTap: () => _applyQuickAccount('sales2', 'sales123'),
-                              ),
-                              TactileFilterChip(
-                                label: 'Admin',
-                                selected: _usernameController.text == 'admin',
-                                onTap: () => _applyQuickAccount('admin', 'admin123'),
-                              ),
-                            ],
-                          ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                TactileFilterChip(
+                                  label: 'Sales 1',
+                                  selected: _usernameController.text == 'sales1',
+                                  onTap: () => _applyQuickAccount('sales1', 'sales123'),
+                                ),
+                                TactileFilterChip(
+                                  label: 'Sales 2',
+                                  selected: _usernameController.text == 'sales2',
+                                  onTap: () => _applyQuickAccount('sales2', 'sales123'),
+                                ),
+                                TactileFilterChip(
+                                  label: 'Admin',
+                                  selected: _usernameController.text == 'admin',
+                                  onTap: () => _applyQuickAccount('admin', 'admin123'),
+                                ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -240,7 +242,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         return Center(
                           child: TextButton.icon(
                             icon: const Icon(Icons.wifi_tethering_rounded, size: 17),
-                            label: Text('Server: $host:${ApiEndpoints.serverPort} (Atur)'),
+                            label: Text('Server: ${ApiEndpoints.connectionModeLabel} (Atur)'),
                             onPressed: () => ServerConfigDialog.show(context),
                           ),
                         );

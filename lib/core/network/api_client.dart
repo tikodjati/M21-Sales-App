@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/api_endpoints.dart';
+import '../storage/token_storage.dart';
 
 class ApiClient {
   late final Dio dio;
@@ -27,8 +27,7 @@ class ApiClient {
             options.connectTimeout = const Duration(seconds: 45);
             options.receiveTimeout = const Duration(seconds: 45);
           }
-          final prefs = await SharedPreferences.getInstance();
-          final token = prefs.getString('auth_token');
+          final token = await TokenStorage.readToken();
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
           }

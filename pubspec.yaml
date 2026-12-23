@@ -15,6 +15,8 @@ dependencies:
   dio: ^5.7.0
   # Persistent Local Storage
   shared_preferences: ^2.3.3
+  # Encrypted Credential / Token Storage (Android Keystore)
+  flutter_secure_storage: ^9.2.4
   # GPS & Geolocation
   geolocator: ^13.0.2
   # Camera & Gallery Picker

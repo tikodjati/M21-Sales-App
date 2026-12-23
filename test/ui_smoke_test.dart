@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
@@ -10,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:m21_sales_app/core/constants/api_endpoints.dart';
 import 'package:m21_sales_app/core/constants/app_colors.dart';
 import 'package:m21_sales_app/core/network/api_client.dart';
+import 'package:m21_sales_app/core/storage/token_storage.dart';
 import 'package:m21_sales_app/core/theme/app_theme.dart';
 import 'package:m21_sales_app/core/utils/formatters.dart';
 import 'package:m21_sales_app/data/models/store_model.dart';
@@ -286,6 +288,7 @@ void main() {
   setUpAll(() {
     TestWidgetsFlutterBinding.ensureInitialized();
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
   });
 
   final sampleStore = StoreModel(
@@ -1523,5 +1526,19 @@ void main() {
     expect(ApiEndpoints.originFor('m21-sales-trial.onrender.com'), 'https://m21-sales-trial.onrender.com');
     expect(ApiEndpoints.originFor('192.168.1.9'), 'http://192.168.1.9:8000');
     expect(ApiEndpoints.originFor('127.0.0.1:8000'), 'http://127.0.0.1:8000');
+  });
+
+  test('TokenStorage migrates legacy SharedPreferences token into secure storage and removes plaintext copy', () async {
+    SharedPreferences.setMockInitialValues({'auth_token': 'legacy-secret-token-123'});
+    FlutterSecureStorage.setMockInitialValues({});
+
+    final token = await TokenStorage.readToken();
+    expect(token, 'legacy-secret-token-123');
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('auth_token'), isNull);
+
+    await TokenStorage.deleteToken();
+    expect(await TokenStorage.readToken(), isNull);
   });
 }

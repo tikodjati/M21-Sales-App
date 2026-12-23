@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants/api_endpoints.dart';
 import '../core/network/api_client.dart';
+import '../core/storage/token_storage.dart';
 import '../data/models/user_model.dart';
 
 class AuthProvider extends ChangeNotifier {
@@ -26,8 +26,7 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token');
+      final token = await TokenStorage.readToken();
 
       if (token != null && token.isNotEmpty) {
         final response = await _apiClient.dio.get(ApiEndpoints.profile);
@@ -37,7 +36,7 @@ class AuthProvider extends ChangeNotifier {
             _currentUser = UserModel.fromJson(Map<String, dynamic>.from(rawUser));
           }
         } else {
-          await prefs.remove('auth_token');
+          await TokenStorage.deleteToken();
           _currentUser = null;
         }
       }
@@ -69,8 +68,7 @@ class AuthProvider extends ChangeNotifier {
         final token = response.data['token']?.toString() ?? '';
         final userData = response.data['user'];
 
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('auth_token', token);
+        await TokenStorage.writeToken(token);
 
         _currentUser = UserModel.fromJson(Map<String, dynamic>.from(userData as Map));
         _isLoading = false;
@@ -104,8 +102,7 @@ class AuthProvider extends ChangeNotifier {
       await _apiClient.dio.post(ApiEndpoints.logout);
     } catch (_) {}
 
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('auth_token');
+    await TokenStorage.deleteToken();
 
     _currentUser = null;
     notifyListeners();

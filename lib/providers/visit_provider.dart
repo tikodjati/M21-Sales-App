@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:geolocator/geolocator.dart';
 import '../core/constants/api_endpoints.dart';
@@ -42,6 +42,12 @@ class VisitProvider extends ChangeNotifier {
       final currentPos = await (positionFetcher ?? LocationHelper.getCurrentPosition)();
       if (currentPos == null) {
         _errorMessage = 'Tidak dapat mendeteksi lokasi GPS Anda. Pastikan layanan GPS diaktifkan.';
+        return false;
+      }
+
+      // 1b. Tolak lokasi palsu / mock GPS pada build rilis untuk integritas kunjungan
+      if (kReleaseMode && currentPos.isMocked) {
+        _errorMessage = 'Lokasi palsu (Mock/Fake GPS) terdeteksi. Matikan aplikasi lokasi palsu untuk melakukan check-in.';
         return false;
       }
 
