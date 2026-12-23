@@ -202,4 +202,25 @@ class SecurityHardeningTest extends TestCase
             'password_confirmation' => '123456',
         ])->assertSessionHasErrors('password');
     }
+
+    public function test_store_registration_supports_base64_data_uri_and_returns_valid_url(): void
+    {
+        $sales = $this->createUser('sales_img', 'sales');
+        Sanctum::actingAs($sales);
+
+        $longDataUri = 'data:image/jpeg;base64,' . str_repeat('A', 600);
+        $store = Store::create([
+            'user_id' => $sales->id,
+            'store_name' => 'Toko Foto Panjang',
+            'owner_name' => 'Pak Foto',
+            'phone_number' => '081299998888',
+            'address' => 'Jl. Sudirman No. 10',
+            'latitude' => -7.7928,
+            'longitude' => 110.3658,
+            'store_image_url' => $longDataUri,
+        ]);
+
+        $res = $this->getJson('/api/stores/' . $store->id)->assertOk();
+        $this->assertEquals($longDataUri, $res->json('data.store_image_url'));
+    }
 }

@@ -33,11 +33,7 @@ class StoreController extends Controller
                     'address' => $store->address,
                     'latitude' => (float) $store->latitude,
                     'longitude' => (float) $store->longitude,
-                    'store_image_url' => $store->store_image_url
-                        ? (str_starts_with($store->store_image_url, 'data:') || str_starts_with($store->store_image_url, 'http')
-                            ? $store->store_image_url
-                            : url('storage/' . $store->store_image_url))
-                        : null,
+                    'store_image_url' => $this->resolveImageUrl($store->store_image_url),
                     'is_my_store' => $isMine,
                     'created_at' => $store->created_at,
                 ];
@@ -102,7 +98,7 @@ class StoreController extends Controller
                 'address' => $store->address,
                 'latitude' => (float) $store->latitude,
                 'longitude' => (float) $store->longitude,
-                'store_image_url' => $store->store_image_url ? url('storage/' . $store->store_image_url) : null,
+                'store_image_url' => $this->resolveImageUrl($store->store_image_url),
                 'is_my_store' => true,
             ],
         ], 201);
@@ -129,14 +125,21 @@ class StoreController extends Controller
                 'address' => $store->address,
                 'latitude' => (float) $store->latitude,
                 'longitude' => (float) $store->longitude,
-                'store_image_url' => $store->store_image_url
-                    ? (str_starts_with($store->store_image_url, 'data:') || str_starts_with($store->store_image_url, 'http')
-                        ? $store->store_image_url
-                        : url('storage/' . $store->store_image_url))
-                    : null,
+                'store_image_url' => $this->resolveImageUrl($store->store_image_url),
                 'is_my_store' => $isMine,
             ],
         ]);
+    }
+
+    private function resolveImageUrl(?string $value): ?string
+    {
+        if (!$value) {
+            return null;
+        }
+        if (str_starts_with($value, 'data:') || str_starts_with($value, 'http')) {
+            return $value;
+        }
+        return url('storage/' . $value);
     }
 
     private function maskPhoneNumber(?string $phone): string
