@@ -388,6 +388,16 @@ class AdminWebDashboardTest extends TestCase
 
     public function test_trial_catalog_seeder_populates_accounts_and_147_products_idempotently(): void
     {
+        // Simulasikan kondisi tabel baru terisi sebagian (mis. timeout setelah 2 produk)
+        Product::create([
+            'product_name' => 'JOOYNORI RUMPUT LAUT ORIGINAL_5X13_4GR',
+            'description' => 'Custom Admin Edit',
+            'price_pcs' => 0,
+            'price_pack' => 0,
+            'price_box' => 105000,
+            'is_active' => true,
+        ]);
+
         $this->seed(\Database\Seeders\TrialCatalogSeeder::class);
 
         $this->assertDatabaseHas('users', ['username' => 'admin', 'role' => 'admin']);
@@ -395,6 +405,10 @@ class AdminWebDashboardTest extends TestCase
         $this->assertEquals(147, Product::count());
         $this->assertEquals(145, Product::where('is_active', true)->count());
         $this->assertEquals(64, Product::where('price_pack', '>', 0)->count());
+        $this->assertDatabaseHas('products', [
+            'product_name' => 'JOOYNORI RUMPUT LAUT ORIGINAL_5X13_4GR',
+            'description' => 'Custom Admin Edit',
+        ]);
 
         // Jalankan ulang -> tetap 147 tanpa duplikat
         $this->seed(\Database\Seeders\TrialCatalogSeeder::class);

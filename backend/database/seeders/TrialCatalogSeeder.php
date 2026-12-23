@@ -31,41 +31,50 @@ class TrialCatalogSeeder extends Seeder
             ]
         );
 
-        // 2. Seed katalog 147 produk + PDF limit harga hanya saat tabel masih kosong
-        //    sehingga perubahan yang dibuat Admin selama trial tidak tertimpa saat restart.
-        if (Product::count() > 0) {
-            return;
-        }
-
+        // 2. Seed katalog 147 produk + PDF limit harga secara batch (1 query insert),
+        //    hanya menambahkan nama produk yang belum ada sehingga edit Admin tidak tertimpa
+        //    dan aman dari timeout serverless lintas region.
         $catalogPath = database_path('seeders/data/products_catalog.json');
         if (!is_file($catalogPath)) {
             return;
         }
 
         $items = json_decode((string) file_get_contents($catalogPath), true);
-        if (!is_array($items)) {
+        if (!is_array($items) || empty($items)) {
             return;
         }
 
+        $existingNames = array_fill_keys(Product::pluck('product_name')->all(), true);
+        $now = now();
+        $toInsert = [];
+
         foreach ($items as $item) {
-            if (empty($item['product_name'])) {
+            $name = (string) ($item['product_name'] ?? '');
+            if ($name === '' || isset($existingNames[$name])) {
                 continue;
             }
-            Product::updateOrCreate(
-                ['product_name' => $item['product_name']],
-                [
-                    'description' => $item['description'] ?? null,
-                    'packs_per_box' => $item['packs_per_box'] ?? null,
-                    'pcs_per_box' => $item['pcs_per_box'] ?? null,
-                    'pcs_unit_label' => $item['pcs_unit_label'] ?? null,
-                    'price_pcs' => (float) ($item['price_pcs'] ?? 0),
-                    'price_pack' => (float) ($item['price_pack'] ?? 0),
-                    'limit_price_pack' => $item['limit_price_pack'] ?? null,
-                    'price_box' => (float) ($item['price_box'] ?? 0),
-                    'limit_price_box' => $item['limit_price_box'] ?? null,
-                    'is_active' => (bool) ($item['is_active'] ?? true),
-                ]
-            );
+            $existingNames[$name] = true;
+            $toInsert[] = [
+                'product_name' => $name,
+                'description' => $item['description'] ?? null,
+                'packs_per_box' => $item['packs_per_box'] ?? null,
+                'pcs_per_box' => $item['pcs_per_box'] ?? null,
+                'pcs_unit_label' => $item['pcs_unit_label'] ?? null,
+                'price_pcs' => (float) ($item['price_pcs'] ?? 0),
+                'price_pack' => (float) ($item['price_pack'] ?? 0),
+                'limit_price_pack' => $item['limit_price_pack'] ?? null,
+                'price_box' => (float) ($item['price_box'] ?? 0),
+                'limit_price_box' => $item['limit_price_box'] ?? null,
+                'is_active' => (bool) ($item['is_active'] ?? true),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+
+        if (!empty($toInsert)) {
+            foreach (array_chunk($toInsert, 100) as $chunk) {
+                Product::insert($chunk);
+            }
         }
     }
 }
