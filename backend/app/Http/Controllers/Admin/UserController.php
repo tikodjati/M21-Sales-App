@@ -48,11 +48,11 @@ class UserController extends Controller
             'username' => 'required|string|alpha_dash|max:60|unique:users,username',
             'role' => 'required|in:sales,admin',
             'status' => 'required|in:active,inactive',
-            'password' => 'required|string|min:6|confirmed',
+            'password' => 'required|string|min:8|confirmed',
         ], [
             'username.unique' => 'Username sudah terdaftar.',
             'username.alpha_dash' => 'Username hanya boleh huruf, angka, tanda hubung, atau garis bawah.',
-            'password.min' => 'Kata sandi minimal 6 karakter.',
+            'password.min' => 'Kata sandi minimal 8 karakter.',
             'password.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
         ]);
 
@@ -78,10 +78,10 @@ class UserController extends Controller
             'username' => 'required|string|alpha_dash|max:60|unique:users,username,' . $user->id,
             'role' => 'required|in:sales,admin',
             'status' => 'required|in:active,inactive',
-            'password' => 'nullable|string|min:6|confirmed',
+            'password' => 'nullable|string|min:8|confirmed',
         ], [
             'username.unique' => 'Username sudah terdaftar.',
-            'password.min' => 'Kata sandi minimal 6 karakter.',
+            'password.min' => 'Kata sandi minimal 8 karakter.',
             'password.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
         ]);
 

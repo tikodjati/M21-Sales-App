@@ -15,37 +15,17 @@ use Illuminate\Support\Facades\Route;
 
 // Public Routes
 Route::get('/health', function () {
-    $driver = (string) config('database.default');
-    $hasUrl = !empty(config("database.connections.{$driver}.url"));
-    $envKeys = array_values(array_filter(
-        array_unique(array_merge(array_keys(getenv() ?: []), array_keys($_ENV), array_keys($_SERVER))),
-        fn ($k) => is_string($k) && preg_match('/(DB|DATABASE|POSTGRES|NEON|PG)/i', $k)
-    ));
     try {
-        $users = \App\Models\User::count();
-        $products = \App\Models\Product::count();
-        return response()->json([
-            'ok' => true,
-            'db_driver' => $driver,
-            'has_db_url' => $hasUrl,
-            'users' => $users,
-            'products' => $products,
-        ]);
-    } catch (\Throwable $e) {
-        return response()->json([
-            'ok' => false,
-            'db_driver' => $driver,
-            'has_db_url' => $hasUrl,
-            'db_env_keys' => $envKeys,
-            'error_type' => class_basename($e),
-            'error' => preg_replace('/postgres(ql)?:\/\/[^\s]+/i', '[redacted-url]', $e->getMessage()),
-        ], 500);
+        \Illuminate\Support\Facades\DB::selectOne('SELECT 1');
+        return response()->json(['ok' => true]);
+    } catch (\Throwable) {
+        return response()->json(['ok' => false], 500);
     }
 });
-Route::post('/login', [AuthController::class, 'login']);
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login-api');
 
-// Authenticated Routes (Bearer Token via Laravel Sanctum)
-Route::middleware('auth:sanctum')->group(function () {
+// Authenticated Routes (Bearer Token via Laravel Sanctum + rate limit 60 req/menit)
+Route::middleware(['auth:sanctum', 'throttle:api-general'])->group(function () {
     // Auth & Profile
     Route::get('/profile', [AuthController::class, 'profile']);
     Route::post('/logout', [AuthController::class, 'logout']);

@@ -8,6 +8,7 @@ use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Store;
+use App\Models\Visit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -140,7 +141,8 @@ class OrderController extends Controller
             'items.*.unit' => 'required|in:pack,box',
             'items.*.quantity' => 'required|integer|min:1',
             'items.*.is_discount_requested' => 'nullable|boolean',
-            'proof_of_transfer' => 'nullable|image|max:10240',
+            'notes' => 'nullable|string|max:1000',
+            'proof_of_transfer' => 'nullable|image|max:5120',
         ]);
 
         $store = Store::findOrFail($request->store_id);
@@ -150,6 +152,21 @@ class OrderController extends Controller
             return response()->json([
                 'message' => 'Anda tidak memiliki wewenang membuat pesanan pada toko milik sales lain.',
             ], 403);
+        }
+
+        // Verifikasi visit_id (jika dikirim) benar-benar milik sales dan toko yang sama
+        if (!empty($request->visit_id)) {
+            $visit = Visit::findOrFail($request->visit_id);
+            if ((int) $visit->store_id !== (int) $store->id) {
+                return response()->json([
+                    'message' => 'Sesi check-in kunjungan tidak sesuai dengan toko yang dipilih.',
+                ], 422);
+            }
+            if ((int) $visit->user_id !== (int) $currentUser->id && !$currentUser->isAdmin()) {
+                return response()->json([
+                    'message' => 'Anda tidak memiliki wewenang menggunakan sesi kunjungan milik sales lain.',
+                ], 403);
+            }
         }
 
         // Jika transfer, wajib ada bukti transfer
@@ -166,6 +183,11 @@ class OrderController extends Controller
 
             foreach ($request->items as $item) {
                 $product = Product::findOrFail($item['product_id']);
+                if (!$product->is_active) {
+                    return response()->json([
+                        'message' => 'Produk "' . $product->product_name . '" sedang nonaktif dan tidak dapat dipesan.',
+                    ], 422);
+                }
                 $unit = strtolower($item['unit']);
                 $quantity = (int) $item['quantity'];
 
@@ -227,14 +249,7 @@ class OrderController extends Controller
 
             $proofPath = null;
             if ($request->hasFile('proof_of_transfer')) {
-                $uploadedFile = $request->file('proof_of_transfer');
-                if (getenv('VERCEL') || env('VERCEL')) {
-                    $mime = $uploadedFile->getMimeType() ?: 'image/jpeg';
-                    $raw = file_get_contents($uploadedFile->getRealPath());
-                    $proofPath = 'data:' . $mime . ';base64,' . base64_encode($raw ?: '');
-                } else {
-                    $proofPath = $uploadedFile->store('proofs', 'public');
-                }
+                $proofPath = $this->storeProofImage($request->file('proof_of_transfer'));
             }
 
             Payment::create([
@@ -322,27 +337,48 @@ class OrderController extends Controller
             'paid_amount' => 'nullable|numeric|min:1',
             'settlement_method' => 'nullable|in:cash,transfer',
             'settlement_note' => 'nullable|string|max:255',
-            'proof_of_transfer' => 'nullable|image|max:10240',
+            'proof_of_transfer' => 'nullable|image|max:5120',
         ]);
 
-        $totalAmount = (float) $order->total_amount;
-        $alreadyPaid = min($totalAmount, max(0.0, (float) ($payment->paid_amount ?? 0)));
-        $currentRemaining = max(0.0, $totalAmount - $alreadyPaid);
+        return DB::transaction(function () use ($id, $currentUser, $request, $validated) {
+            $order = Order::lockForUpdate()->findOrFail($id);
+            $payment = Payment::where('order_id', $order->id)->lockForUpdate()->first();
 
-        if ($currentRemaining <= 0.01) {
-            return response()->json([
-                'message' => 'Tagihan #' . $order->order_number . ' sudah tidak memiliki sisa pembayaran.',
-            ], 422);
-        }
+            if (!$payment) {
+                return response()->json([
+                    'message' => 'Data pembayaran untuk pesanan ini tidak ditemukan.',
+                ], 422);
+            }
 
-        $payNow = isset($validated['paid_amount']) ? (float) $validated['paid_amount'] : $currentRemaining;
-        if ($payNow > $currentRemaining + 0.01) {
-            return response()->json([
-                'message' => 'Nominal pembayaran melebihi sisa tagihan (Rp ' . number_format($currentRemaining, 0, ',', '.') . ').',
-            ], 422);
-        }
+            if ($order->order_status === 'cancelled') {
+                return response()->json([
+                    'message' => 'Pesanan yang sudah dibatalkan tidak dapat ditandai lunas.',
+                ], 422);
+            }
 
-        return DB::transaction(function () use ($order, $payment, $request, $validated, $totalAmount, $alreadyPaid, $payNow) {
+            if ($payment->payment_status === 'paid') {
+                return response()->json([
+                    'message' => 'Tagihan #' . $order->order_number . ' sudah berstatus lunas.',
+                ], 422);
+            }
+
+            $totalAmount = (float) $order->total_amount;
+            $alreadyPaid = min($totalAmount, max(0.0, (float) ($payment->paid_amount ?? 0)));
+            $currentRemaining = max(0.0, $totalAmount - $alreadyPaid);
+
+            if ($currentRemaining <= 0.01) {
+                return response()->json([
+                    'message' => 'Tagihan #' . $order->order_number . ' sudah tidak memiliki sisa pembayaran.',
+                ], 422);
+            }
+
+            $payNow = isset($validated['paid_amount']) ? (float) $validated['paid_amount'] : $currentRemaining;
+            if ($payNow > $currentRemaining + 0.01) {
+                return response()->json([
+                    'message' => 'Nominal pembayaran melebihi sisa tagihan (Rp ' . number_format($currentRemaining, 0, ',', '.') . ').',
+                ], 422);
+            }
+
             $newPaid = min($totalAmount, $alreadyPaid + $payNow);
             $newRemaining = max(0.0, $totalAmount - $newPaid);
             $isNowFullyPaid = $newRemaining <= 0.01;
@@ -353,7 +389,7 @@ class OrderController extends Controller
             ];
 
             if ($request->hasFile('proof_of_transfer')) {
-                $updatePayment['proof_of_transfer_url'] = $request->file('proof_of_transfer')->store('proofs', 'public');
+                $updatePayment['proof_of_transfer_url'] = $this->storeProofImage($request->file('proof_of_transfer'));
             }
 
             $payment->update($updatePayment);
@@ -368,7 +404,7 @@ class OrderController extends Controller
                     . ($noteText !== '' ? ' - ' . $noteText : '');
             } else {
                 $settlementLog = 'Cicilan ' . $payNowFmt . ' (' . $methodLabel . ') pada ' . now()->format('d/m/Y H:i')
-                    . ' | Sisa: ' . $remainingFmt
+                    . ' · Sisa: ' . $remainingFmt
                     . ($noteText !== '' ? ' - ' . $noteText : '');
             }
 
@@ -388,5 +424,15 @@ class OrderController extends Controller
                 'remaining_amount' => $isNowFullyPaid ? 0.0 : $newRemaining,
             ], 200);
         });
+    }
+
+    private function storeProofImage($uploadedFile): string
+    {
+        if (getenv('VERCEL') || env('VERCEL')) {
+            $mime = $uploadedFile->getMimeType() ?: 'image/jpeg';
+            $raw = file_get_contents($uploadedFile->getRealPath());
+            return 'data:' . $mime . ';base64,' . base64_encode($raw ?: '');
+        }
+        return $uploadedFile->store('proofs', 'public');
     }
 }

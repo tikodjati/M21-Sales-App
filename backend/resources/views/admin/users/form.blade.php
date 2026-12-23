@@ -55,7 +55,7 @@
       <div class="form-grid">
         <div class="field">
           <label for="password">{{ $isEdit ? 'Kata Sandi Baru (Opsional)' : 'Kata Sandi *' }}</label>
-          <input id="password" name="password" type="password" class="input" {{ $isEdit ? '' : 'required' }} placeholder="{{ $isEdit ? 'Kosongkan jika tidak diubah' : 'Minimal 6 karakter' }}" @error('password') aria-invalid="true" aria-describedby="password-error" @enderror>
+          <input id="password" name="password" type="password" class="input" {{ $isEdit ? '' : 'required' }} placeholder="{{ $isEdit ? 'Kosongkan jika tidak diubah' : 'Minimal 8 karakter' }}" @error('password') aria-invalid="true" aria-describedby="password-error" @enderror>
           @error('password')
             <p id="password-error" class="field-error" role="alert">{{ $message }}</p>
           @enderror

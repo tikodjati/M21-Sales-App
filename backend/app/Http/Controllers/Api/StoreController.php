@@ -20,18 +20,25 @@ class StoreController extends Controller
             ->latest()
             ->get()
             ->map(function ($store) use ($currentUser) {
+                $isMine = ((int) $store->user_id === (int) $currentUser->id);
+                $canSeeFullContact = $isMine || $currentUser->isAdmin();
+
                 return [
                     'id' => $store->id,
                     'user_id' => (int) $store->user_id,
                     'sales_name' => $store->user?->name ?? 'Sales Lain',
                     'store_name' => $store->store_name,
                     'owner_name' => $store->owner_name,
-                    'phone_number' => $store->phone_number,
+                    'phone_number' => $canSeeFullContact ? $store->phone_number : $this->maskPhoneNumber($store->phone_number),
                     'address' => $store->address,
                     'latitude' => (float) $store->latitude,
                     'longitude' => (float) $store->longitude,
-                    'store_image_url' => $store->store_image_url ? url('storage/' . $store->store_image_url) : null,
-                    'is_my_store' => ((int) $store->user_id === (int) $currentUser->id),
+                    'store_image_url' => $store->store_image_url
+                        ? (str_starts_with($store->store_image_url, 'data:') || str_starts_with($store->store_image_url, 'http')
+                            ? $store->store_image_url
+                            : url('storage/' . $store->store_image_url))
+                        : null,
+                    'is_my_store' => $isMine,
                     'created_at' => $store->created_at,
                 ];
             });
@@ -52,17 +59,24 @@ class StoreController extends Controller
             'store_name' => 'required|string|max:255',
             'owner_name' => 'required|string|max:255',
             'phone_number' => 'required|string|unique:stores,phone_number',
-            'address' => 'required|string',
-            'latitude' => 'required|numeric',
-            'longitude' => 'required|numeric',
-            'store_image' => 'nullable|image|max:10240', // maks 10MB
+            'address' => 'required|string|max:1000',
+            'latitude' => 'required|numeric|between:-90,90',
+            'longitude' => 'required|numeric|between:-180,180',
+            'store_image' => 'nullable|image|max:5120', // maks 5MB
         ], [
             'phone_number.unique' => 'Nomor telepon toko sudah terdaftar di sistem. Toko ini telah dikelola oleh sales lain.',
         ]);
 
         $imagePath = null;
         if ($request->hasFile('store_image')) {
-            $imagePath = $request->file('store_image')->store('stores', 'public');
+            $file = $request->file('store_image');
+            if (getenv('VERCEL') || env('VERCEL')) {
+                $mime = $file->getMimeType() ?: 'image/jpeg';
+                $raw = file_get_contents($file->getRealPath());
+                $imagePath = 'data:' . $mime . ';base64,' . base64_encode($raw ?: '');
+            } else {
+                $imagePath = $file->store('stores', 'public');
+            }
         }
 
         $store = Store::create([
@@ -101,6 +115,8 @@ class StoreController extends Controller
     {
         $currentUser = $request->user();
         $store = Store::with('user:id,name,username')->findOrFail($id);
+        $isMine = ((int) $store->user_id === (int) $currentUser->id);
+        $canSeeFullContact = $isMine || $currentUser->isAdmin();
 
         return response()->json([
             'data' => [
@@ -109,13 +125,30 @@ class StoreController extends Controller
                 'sales_name' => $store->user?->name,
                 'store_name' => $store->store_name,
                 'owner_name' => $store->owner_name,
-                'phone_number' => $store->phone_number,
+                'phone_number' => $canSeeFullContact ? $store->phone_number : $this->maskPhoneNumber($store->phone_number),
                 'address' => $store->address,
                 'latitude' => (float) $store->latitude,
                 'longitude' => (float) $store->longitude,
-                'store_image_url' => $store->store_image_url ? url('storage/' . $store->store_image_url) : null,
-                'is_my_store' => ((int) $store->user_id === (int) $currentUser->id),
+                'store_image_url' => $store->store_image_url
+                    ? (str_starts_with($store->store_image_url, 'data:') || str_starts_with($store->store_image_url, 'http')
+                        ? $store->store_image_url
+                        : url('storage/' . $store->store_image_url))
+                    : null,
+                'is_my_store' => $isMine,
             ],
         ]);
+    }
+
+    private function maskPhoneNumber(?string $phone): string
+    {
+        $raw = trim((string) $phone);
+        $len = strlen($raw);
+        if ($len <= 4) {
+            return str_repeat('*', max(0, $len));
+        }
+        $prefix = substr($raw, 0, min(4, max(2, $len - 4)));
+        $suffix = substr($raw, -4);
+        $middleLen = max(4, $len - strlen($prefix) - strlen($suffix));
+        return $prefix . str_repeat('*', $middleLen) . $suffix;
     }
 }

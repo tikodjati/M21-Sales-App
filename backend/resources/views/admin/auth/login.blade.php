@@ -48,6 +48,9 @@
         @if (session('error'))
           <div class="alert alert-danger" role="alert" style="margin-bottom:14px;">{{ session('error') }}</div>
         @endif
+        @if (!empty($throttleError))
+          <div class="alert alert-danger" role="alert" style="margin-bottom:14px;">{{ $throttleError }}</div>
+        @endif
 
         <form method="POST" action="{{ route('admin.login.submit') }}" novalidate>
           @csrf

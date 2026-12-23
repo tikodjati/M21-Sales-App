@@ -13,9 +13,9 @@ Route::get('/', function () {
 });
 
 Route::prefix('admin')->name('admin.')->group(function () {
-    // Login Admin
+    // Login Admin (dilindungi rate limiter 5 percobaan/menit)
     Route::get('/login', [AdminAuthController::class, 'showLogin'])->name('login');
-    Route::post('/login', [AdminAuthController::class, 'login'])->name('login.submit');
+    Route::post('/login', [AdminAuthController::class, 'login'])->middleware('throttle:login-web')->name('login.submit');
 
     // Area Terlindungi Khusus Admin
     Route::middleware('admin.web')->group(function () {

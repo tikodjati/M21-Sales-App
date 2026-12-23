@@ -14,6 +14,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
+        $middleware->append(\App\Http\Middleware\AddSecurityHeaders::class);
         $middleware->alias([
             'admin.web' => \App\Http\Middleware\EnsureAdminWeb::class,
         ]);

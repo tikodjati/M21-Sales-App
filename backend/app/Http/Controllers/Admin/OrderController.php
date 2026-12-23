@@ -198,11 +198,29 @@ class OrderController extends Controller
         ]);
 
         $payNow = (float) $validated['paid_amount'];
-        if ($payNow > $currentRemaining + 0.01) {
-            return back()->with('error', 'Nominal melebihi sisa tagihan (Rp ' . number_format($currentRemaining, 0, ',', '.') . ').');
-        }
 
-        DB::transaction(function () use ($order, $payment, $validated, $total, $alreadyPaid, $payNow) {
+        $errorMsg = DB::transaction(function () use ($order, $validated, $payNow) {
+            $lockedOrder = Order::lockForUpdate()->findOrFail($order->id);
+            $payment = \App\Models\Payment::where('order_id', $lockedOrder->id)->lockForUpdate()->first();
+
+            if (!$payment) {
+                return 'Data pembayaran pesanan tidak ditemukan.';
+            }
+            if ($lockedOrder->order_status === 'cancelled') {
+                return 'Pesanan yang dibatalkan tidak dapat diproses pembayarannya.';
+            }
+            if ($payment->payment_status === 'paid') {
+                return 'Tagihan pesanan ini sudah lunas.';
+            }
+
+            $total = (float) $lockedOrder->total_amount;
+            $alreadyPaid = min($total, max(0.0, (float) ($payment->paid_amount ?? 0)));
+            $currentRemaining = max(0.0, $total - $alreadyPaid);
+
+            if ($payNow > $currentRemaining + 0.01) {
+                return 'Nominal melebihi sisa tagihan (Rp ' . number_format($currentRemaining, 0, ',', '.') . ').';
+            }
+
             $newPaid = min($total, $alreadyPaid + $payNow);
             $newRemaining = max(0.0, $total - $newPaid);
             $isFullyPaid = $newRemaining <= 0.01;
@@ -219,17 +237,23 @@ class OrderController extends Controller
 
             $log = $isFullyPaid
                 ? 'Diverifikasi Lunas oleh Admin ' . $payFmt . ' (' . $methodLabel . ') pada ' . now()->format('d/m/Y H:i')
-                : 'Dicatat Cicilan oleh Admin ' . $payFmt . ' (' . $methodLabel . ') pada ' . now()->format('d/m/Y H:i') . ' | Sisa: ' . $remFmt;
+                : 'Dicatat Cicilan oleh Admin ' . $payFmt . ' (' . $methodLabel . ') pada ' . now()->format('d/m/Y H:i') . ' · Sisa: ' . $remFmt;
 
             if ($noteText !== '') {
                 $log .= ' - ' . $noteText;
             }
 
-            $existing = trim((string) ($order->notes ?? ''));
-            $order->update([
+            $existing = trim((string) ($lockedOrder->notes ?? ''));
+            $lockedOrder->update([
                 'notes' => $existing !== '' ? $existing . "\n" . $log : $log,
             ]);
+
+            return null;
         });
+
+        if ($errorMsg !== null) {
+            return back()->with('error', $errorMsg);
+        }
 
         return back()->with('success', 'Pembayaran pada pesanan #' . $order->order_number . ' berhasil dicatat.');
     }

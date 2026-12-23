@@ -18,8 +18,8 @@ class VisitController extends Controller
 
         $validated = $request->validate([
             'store_id' => 'required|exists:stores,id',
-            'checkin_latitude' => 'required|numeric',
-            'checkin_longitude' => 'required|numeric',
+            'checkin_latitude' => 'required|numeric|between:-90,90',
+            'checkin_longitude' => 'required|numeric|between:-180,180',
         ]);
 
         $store = Store::findOrFail($validated['store_id']);
