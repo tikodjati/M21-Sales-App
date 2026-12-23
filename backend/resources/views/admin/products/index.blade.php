@@ -247,7 +247,7 @@
                   @endif
                 </td>
                 <td class="text-right">
-                  <div style="display:inline-flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+                  <div class="row-actions">
                     <a href="{{ route('admin.products.edit', $product) }}" class="btn btn-outline btn-sm">Edit</a>
                     <form method="POST" action="{{ route('admin.products.toggle', $product) }}">
                       @csrf

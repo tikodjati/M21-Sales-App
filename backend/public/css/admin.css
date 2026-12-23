@@ -1453,6 +1453,35 @@ html.dark .suggest-panel {
   white-space: nowrap;
 }
 
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.filter-select {
+  flex: 0 1 200px;
+}
+
+.data-table th,
+.data-table td {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.data-table th:first-child,
+.data-table td:first-child {
+  padding-left: 18px;
+}
+
+.data-table th:last-child,
+.data-table td:last-child {
+  padding-right: 18px;
+}
+
 /* Top Navigation Progress Bar */
 .nav-progress-bar {
   position: fixed;
