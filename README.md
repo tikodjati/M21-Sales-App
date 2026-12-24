@@ -57,7 +57,7 @@ Proses penjualan konvensional seringkali menghadapi kendala berupa duplikasi pen
 ### 4. Multi-Channel Pembayaran & Pelacakan Piutang
 - **Cash (Tunai):** Pembayaran langsung di tempat.
 - **Tempo 14 Hari (Kredit):** Pembayaran berjangka. Sistem otomatis mendeteksi dan mengubah status menjadi **Overdue** jika lewat dari 14 hari kalender.
-- **Transfer Bank:** Rekening resmi **BRI: 300601003045505** dengan kewajiban unggah foto bukti transfer oleh sales.
+- **Transfer Bank:** Rekening resmi **BRI: XXXXXXXXXXXXXXX** dengan kewajiban unggah foto bukti transfer oleh sales.
 
 ### 5. Dashboard Admin & Ekspor Excel
 - Akses ganda: **Web Dashboard (Laravel Filament)** & **Mobile Admin (Flutter)**.
