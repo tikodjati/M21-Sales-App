@@ -54,18 +54,22 @@
               @php
                 $unpaidTotal = 0.0;
                 $hasOverdue = false;
+                $activeOrdersCount = 0;
                 foreach ($store->orders as $ord) {
-                  if ($ord->order_status === 'cancelled' || !$ord->payment || $ord->payment->payment_status === 'paid') continue;
-                  $rem = max(0.0, (float)$ord->total_amount - (float)($ord->payment->paid_amount ?? 0));
-                  $unpaidTotal += $rem;
-                  if ($ord->payment->payment_status === 'overdue' || ($ord->payment->payment_method === 'tempo' && $ord->payment->due_date && now()->startOfDay()->greaterThan($ord->payment->due_date))) {
-                    $hasOverdue = true;
+                  if ($ord->order_status === 'cancelled') continue;
+                  $activeOrdersCount++;
+                  $rem = $ord->remainingAmount();
+                  if ($rem > 0.01) {
+                    $unpaidTotal += $rem;
+                    if ($ord->isOverdue()) {
+                      $hasOverdue = true;
+                    }
                   }
                 }
               @endphp
               <tr>
                 <td>
-                  <div class="fw-600" style="color:var(--text-primary);">{{ $store->store_name }}</div>
+                  <a href="{{ route('admin.stores.show', $store) }}" class="fw-600" style="color:var(--text-primary);">{{ $store->store_name }}</a>
                   <div class="meta-stack" style="margin-top:2px;">
                     <span>{{ $store->owner_name }}</span>
                     <span class="tabular">{{ $store->phone_number }}</span>
@@ -74,21 +78,26 @@
                 <td style="max-width:300px;">
                   <div style="font-size:12.5px; color:var(--text-body);">{{ $store->address }}</div>
                   <div class="text-muted tabular" style="font-size:11px; margin-top:2px;">
-                    GPS: {{ number_format($store->latitude, 6) }}, {{ number_format($store->longitude, 6) }}
+                    {{ $activeOrdersCount }} transaksi &middot; GPS {{ number_format($store->latitude, 5) }}, {{ number_format($store->longitude, 5) }}
                   </div>
                 </td>
-                <td><span class="badge badge-primary">{{ $store->user?->name ?? '-' }}</span></td>
+                <td style="color:var(--text-body); font-weight:500;">{{ $store->user?->name ?? '-' }}</td>
                 <td class="text-right tabular">
                   @if ($unpaidTotal > 0)
-                    <span class="badge {{ $hasOverdue ? 'badge-danger' : 'badge-warning' }}">
-                      Rp {{ number_format($unpaidTotal, 0, ',', '.') }}
+                    <span class="status-inline {{ $hasOverdue ? 'danger' : 'warning' }}">
+                      <span class="status-dot" aria-hidden="true"></span>Rp {{ number_format($unpaidTotal, 0, ',', '.') }}
                     </span>
                   @else
-                    <span class="badge badge-success">Lunas</span>
+                    <span class="status-inline success">
+                      <span class="status-dot" aria-hidden="true"></span>Lunas
+                    </span>
                   @endif
                 </td>
                 <td class="text-right">
-                  <a href="{{ route('admin.stores.edit', $store) }}" class="btn btn-outline btn-sm">Edit</a>
+                  <div class="row-actions">
+                    <a href="{{ route('admin.stores.show', $store) }}" class="btn btn-outline btn-sm">Riwayat</a>
+                    <a href="{{ route('admin.stores.edit', $store) }}" class="btn btn-outline btn-sm">Edit</a>
+                  </div>
                 </td>
               </tr>
             @endforeach

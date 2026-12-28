@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Store;
+use App\Services\StoreProductHistoryService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 
 class StoreController extends Controller
 {
@@ -128,6 +128,37 @@ class StoreController extends Controller
                 'store_image_url' => $this->resolveImageUrl($store->store_image_url),
                 'is_my_store' => $isMine,
             ],
+        ]);
+    }
+
+    /**
+     * Riwayat produk yang pernah dibeli oleh toko tertentu (BR-01: terisolasi per sales pemilik toko)
+     */
+    public function productHistory($id, Request $request, StoreProductHistoryService $historyService)
+    {
+        $currentUser = $request->user();
+        $store = Store::with('user:id,name')->findOrFail($id);
+
+        if ((int) $store->user_id !== (int) $currentUser->id && !$currentUser->isAdmin()) {
+            return response()->json([
+                'message' => 'Anda tidak memiliki wewenang melihat riwayat pembelian toko milik sales lain.',
+            ], 403);
+        }
+
+        $period = (string) $request->query('period', 'all');
+        $search = (string) $request->query('q', '');
+        $history = $historyService->getForStore($store, $period, $search);
+
+        return response()->json([
+            'store' => [
+                'id' => $store->id,
+                'store_name' => $store->store_name,
+                'owner_name' => $store->owner_name,
+            ],
+            'period' => $history['period'],
+            'summary' => $history['summary'],
+            'data' => $history['products'],
+            'recent_transactions' => $history['recent_transactions'],
         ]);
     }
 

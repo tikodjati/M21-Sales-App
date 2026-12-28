@@ -47,8 +47,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/returns/{orderReturn}/approve', [AdminOrderReturnController::class, 'approve'])->name('returns.approve');
         Route::post('/returns/{orderReturn}/reject', [AdminOrderReturnController::class, 'reject'])->name('returns.reject');
 
-        // 4. Data Toko & Teritori
+        // 4. Data Toko, Teritori & Riwayat Pembelian Produk
         Route::get('/stores', [AdminStoreController::class, 'index'])->name('stores.index');
+        Route::get('/stores/{store}', [AdminStoreController::class, 'show'])->name('stores.show');
         Route::get('/stores/{store}/edit', [AdminStoreController::class, 'edit'])->name('stores.edit');
         Route::put('/stores/{store}', [AdminStoreController::class, 'update'])->name('stores.update');
 

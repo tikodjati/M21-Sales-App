@@ -333,6 +333,7 @@ class ApiEndpoints {
   // Stores
   static String get stores => '$baseUrl/stores';
   static String storeDetail(int id) => '$baseUrl/stores/$id';
+  static String storeProductHistory(int id) => '$baseUrl/stores/$id/product-history';
 
   // Visits & Check-in
   static String get checkIn => '$baseUrl/visits/check-in';

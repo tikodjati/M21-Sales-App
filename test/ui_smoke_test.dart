@@ -175,6 +175,69 @@ class _MockApiAdapter implements HttpClientAdapter {
         'is_fully_paid': isFullyPaid,
         'remaining_amount': newRemaining,
       };
+    } else if (RegExp(r'/stores/\d+/product-history$').hasMatch(options.path)) {
+      final period = (options.queryParameters['period'] ?? 'all').toString();
+      final allItems = [
+        {
+          'product_id': 1,
+          'product_name': 'Kopi M21 Signature Blend',
+          'sku': 'KOP-M21',
+          'principle': 'M21 FOOD',
+          'category': 'BEVERAGE',
+          'unit': 'box',
+          'is_active': true,
+          'current_price': 520000,
+          'order_count': 3,
+          'total_quantity': 5,
+          'returned_quantity': 1,
+          'net_quantity': 4,
+          'total_spent': 2080000,
+          'last_quantity': 2,
+          'last_unit_price': 520000,
+          'last_order_id': 1,
+          'last_order_number': 'M21-20261214-TEST1',
+          'last_purchased_at': '2026-12-14T03:00:00Z',
+        },
+        {
+          'product_id': 99,
+          'product_name': 'Biskuit Lama M21',
+          'sku': 'BSK-OLD',
+          'principle': 'M21 FOOD',
+          'category': 'SNACK',
+          'unit': 'pack',
+          'is_active': false,
+          'current_price': 90000,
+          'order_count': 1,
+          'total_quantity': 3,
+          'returned_quantity': 0,
+          'net_quantity': 3,
+          'total_spent': 270000,
+          'last_quantity': 3,
+          'last_unit_price': 90000,
+          'last_order_id': 2,
+          'last_order_number': 'M21-20261001-OLD2',
+          'last_purchased_at': '2026-10-01T03:00:00Z',
+        },
+      ];
+      final filtered = period == '30d' ? [allItems.first] : allItems;
+      body = {
+        'store': {
+          'id': 1,
+          'store_name': 'Toko Sembako Berkah Malioboro',
+          'owner_name': 'H. Ahmad Subandi',
+        },
+        'period': period,
+        'summary': {
+          'total_orders': period == '30d' ? 1 : 2,
+          'unique_products': filtered.length,
+          'total_units': period == '30d' ? 4 : 7,
+          'total_returned_units': 1,
+          'total_spent': period == '30d' ? 2080000 : 2350000,
+          'last_order_at': '2026-12-14T03:00:00Z',
+        },
+        'data': filtered,
+        'recent_transactions': [],
+      };
     } else if (options.path.endsWith('/stores')) {
       body = {
         'data': [
@@ -1736,5 +1799,77 @@ void main() {
     expect(find.text('Refund Tunai'), findsOneWidget);
     expect(find.text('Refund Transfer'), findsOneWidget);
     expect(find.text('Potong Tagihan'), findsNothing);
+  });
+
+  testWidgets('StoreProductHistorySheet and CreateOrderScreen Pernah Dibeli work cleanly at 360px and 200% font scale', (tester) async {
+    // 1. Buka bottom sheet Riwayat dari StoreListScreen pada 360px & 200% text scale
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        const StoreListScreen(),
+        size: const Size(360, 780),
+        textScale: 2.0,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Riwayat').first,
+      150,
+      scrollable: find.byType(Scrollable).at(1),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Riwayat').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Riwayat Produk Pernah Dibeli'), findsOneWidget);
+    expect(find.text('Kopi M21 Signature Blend'), findsOneWidget);
+    expect(find.text('Biskuit Lama M21'), findsOneWidget);
+    expect(find.text('Nonaktif'), findsOneWidget);
+
+    // Filter 30 Hari menyaring produk lama
+    await tester.tap(find.text('30 Hari'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kopi M21 Signature Blend'), findsOneWidget);
+    expect(find.text('Biskuit Lama M21'), findsNothing);
+
+    await tester.tap(find.byTooltip('Tutup'));
+    await tester.pumpAndSettle();
+
+    // 2. CreateOrderScreen menampilkan tab Pernah Dibeli & tombol Pesan Lagi dengan pre-select unit & qty
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        CreateOrderScreen(store: sampleStore),
+        size: const Size(390, 844),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pernah Dibeli (2)'), findsOneWidget);
+    await tester.tap(find.text('Pernah Dibeli (2)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Produk Pernah Dibeli Toko Ini'), findsOneWidget);
+    expect(find.text('Kopi M21 Signature Blend'), findsOneWidget);
+    expect(find.text('Biskuit Lama M21'), findsOneWidget);
+    expect(find.text('Pesan Lagi'), findsOneWidget); // hanya untuk produk aktif
+    expect(find.text('Produk tidak lagi tersedia di katalog aktif'), findsOneWidget);
+
+    await tester.tap(find.text('Pesan Lagi'));
+    await tester.pumpAndSettle();
+
+    // Dialog otomatis terisi unit BOX & qty 2 (pembelian terakhir) dengan harga katalog aktif
+    expect(find.textContaining('Harga per BOX: Rp 520.000'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    await tester.tap(find.text('Tambah ke Order'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Item Pesanan (1)'), findsOneWidget);
+    expect(find.textContaining('2 box x Rp 520.000'), findsOneWidget);
   });
 }

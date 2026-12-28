@@ -4,12 +4,16 @@ import 'package:dio/dio.dart';
 import '../core/constants/api_endpoints.dart';
 import '../core/network/api_client.dart';
 import '../data/models/store_model.dart';
+import '../data/models/store_product_history_model.dart';
 
 class StoreProvider extends ChangeNotifier {
   final ApiClient _apiClient;
   List<StoreModel> _stores = [];
   bool _isLoading = false;
   String? _errorMessage;
+  final Map<String, StoreProductHistoryResult> _historyCache = {};
+  final Set<String> _loadingHistoryKeys = {};
+  final Map<String, String> _historyErrors = {};
 
   StoreProvider(this._apiClient);
 
@@ -19,11 +23,82 @@ class StoreProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
+  String _historyKey(int storeId, String period) => '$storeId:$period';
+
+  StoreProductHistoryResult? historyForStore(int storeId, {String period = 'all'}) {
+    return _historyCache[_historyKey(storeId, period)];
+  }
+
+  bool isLoadingHistory(int storeId, {String period = 'all'}) {
+    return _loadingHistoryKeys.contains(_historyKey(storeId, period));
+  }
+
+  String? historyErrorForStore(int storeId, {String period = 'all'}) {
+    return _historyErrors[_historyKey(storeId, period)];
+  }
+
+  void invalidateStoreHistory(int storeId) {
+    final prefix = '$storeId:';
+    _historyCache.removeWhere((key, _) => key.startsWith(prefix));
+    _historyErrors.removeWhere((key, _) => key.startsWith(prefix));
+    notifyListeners();
+  }
+
   void reset() {
     _stores = [];
     _isLoading = false;
     _errorMessage = null;
+    _historyCache.clear();
+    _loadingHistoryKeys.clear();
+    _historyErrors.clear();
     notifyListeners();
+  }
+
+  /// Mengambil riwayat produk yang pernah dibeli oleh toko tertentu.
+  Future<StoreProductHistoryResult?> fetchStoreProductHistory(
+    int storeId, {
+    String period = 'all',
+    bool forceRefresh = false,
+  }) async {
+    final key = _historyKey(storeId, period);
+    if (!forceRefresh && _historyCache.containsKey(key)) {
+      return _historyCache[key];
+    }
+    if (_loadingHistoryKeys.contains(key)) {
+      return null;
+    }
+
+    _loadingHistoryKeys.add(key);
+    _historyErrors.remove(key);
+    notifyListeners();
+
+    try {
+      final response = await _apiClient.dio.get(
+        ApiEndpoints.storeProductHistory(storeId),
+        queryParameters: {'period': period},
+      );
+      if (response.statusCode == 200 && response.data is Map) {
+        final result = StoreProductHistoryResult.fromJson(
+          Map<String, dynamic>.from(response.data as Map),
+        );
+        _historyCache[key] = result;
+        return result;
+      }
+      _historyErrors[key] = 'Gagal memuat riwayat pembelian produk.';
+      return null;
+    } on DioException catch (e) {
+      _historyErrors[key] = ApiClient.extractErrorMessage(
+        e,
+        fallback: 'Gagal memuat riwayat pembelian produk.',
+      );
+      return null;
+    } catch (e) {
+      _historyErrors[key] = 'Terjadi kesalahan: $e';
+      return null;
+    } finally {
+      _loadingHistoryKeys.remove(key);
+      notifyListeners();
+    }
   }
 
   /// Mengambil seluruh data toko (toko milik sales + toko sales lain untuk peta teritori)

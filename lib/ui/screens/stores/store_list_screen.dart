@@ -12,6 +12,7 @@ import '../../../providers/visit_provider.dart';
 import '../../widgets/app_ui_components.dart';
 import '../orders/create_order_screen.dart';
 import 'add_store_screen.dart';
+import 'store_product_history_sheet.dart';
 
 class StoreListScreen extends StatefulWidget {
   final void Function({int? storeId, String? statusFilter})? onOpenCollections;
@@ -373,13 +374,34 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                     color: AppColors.textPrimary,
                   ),
                 ),
-                if (isCheckedIn)
-                  StatusTag(
-                    label: 'Sesi Check-in Aktif',
-                    icon: Icons.check_circle,
-                    foreground: AppColors.success,
-                    background: AppColors.surface,
-                  ),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (isCheckedIn)
+                      StatusTag(
+                        label: 'Sesi Check-in Aktif',
+                        icon: Icons.check_circle,
+                        foreground: AppColors.success,
+                        background: AppColors.surface,
+                      ),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        minimumSize: const Size(44, 40),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                      ),
+                      icon: const Icon(Icons.history_rounded, size: 16),
+                      label: const Text(
+                        'Riwayat',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                      ),
+                      onPressed: () => StoreProductHistorySheet.show(context, store),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),

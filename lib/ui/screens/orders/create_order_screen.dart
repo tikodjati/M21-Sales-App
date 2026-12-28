@@ -7,7 +7,9 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/product_model.dart';
 import '../../../data/models/store_model.dart';
+import '../../../data/models/store_product_history_model.dart';
 import '../../../providers/order_provider.dart';
+import '../../../providers/store_provider.dart';
 import '../../../providers/visit_provider.dart';
 import '../../widgets/app_ui_components.dart';
 
@@ -22,6 +24,7 @@ class CreateOrderScreen extends StatefulWidget {
 
 class _CreateOrderScreenState extends State<CreateOrderScreen> {
   int _currentStep = 0; // 0 = Pilih Produk, 1 = Metode Pembayaran
+  int _catalogTabIndex = 0; // 0 = Semua Produk, 1 = Pernah Dibeli
   String? _selectedPaymentMethod; // 'cash', 'tempo', 'transfer'
   File? _proofOfTransferImage;
   final ImagePicker _picker = ImagePicker();
@@ -33,7 +36,11 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       context.read<OrderProvider>().fetchProducts();
+      try {
+        context.read<StoreProvider>().fetchStoreProductHistory(widget.store.id);
+      } catch (_) {}
     });
   }
 
@@ -87,6 +94,22 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     final terms = normalized.split(RegExp(r'\s+'));
     return products.where((p) {
       final haystack = '${p.productName} ${p.description ?? ''}'.toLowerCase();
+      return terms.every((term) => haystack.contains(term));
+    }).toList();
+  }
+
+  List<StoreProductHistoryItem> _filterHistoryItems(List<StoreProductHistoryItem> items) {
+    final normalized = _productSearchQuery.trim().toLowerCase();
+    if (normalized.isEmpty) return items;
+    final terms = normalized.split(RegExp(r'\s+'));
+    return items.where((item) {
+      final haystack = [
+        item.productName,
+        item.sku ?? '',
+        item.principle ?? '',
+        item.category ?? '',
+        item.unit,
+      ].join(' ').toLowerCase();
       return terms.every((term) => haystack.contains(term));
     }).toList();
   }
@@ -147,10 +170,18 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     );
   }
 
-  void _showAddProductDialog(ProductModel product) {
+  void _showAddProductDialog(
+    ProductModel product, {
+    String? initialUnit,
+    int initialQuantity = 1,
+  }) {
     final units = product.availableUnits;
-    String selectedUnit = units.first;
-    int quantity = 1;
+    final normalizedInitial = initialUnit?.trim().toLowerCase();
+    String selectedUnit =
+        (normalizedInitial != null && units.contains(normalizedInitial))
+            ? normalizedInitial
+            : units.first;
+    int quantity = initialQuantity > 0 ? initialQuantity : 1;
     bool isDiscountRequested = false;
 
     showDialog(
@@ -369,6 +400,9 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
 
     if (success) {
       visitProvider.clearActiveVisit();
+      try {
+        context.read<StoreProvider>().invalidateStoreHistory(widget.store.id);
+      } catch (_) {}
       showDialog(
         context: context,
         barrierDismissible: false,
@@ -472,8 +506,27 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       );
     }
 
+    StoreProvider? storeProvider;
+    try {
+      storeProvider = context.watch<StoreProvider>();
+    } catch (_) {
+      storeProvider = null;
+    }
+
+    final historyResult = storeProvider?.historyForStore(widget.store.id);
+    final historyItems = historyResult?.products ?? const <StoreProductHistoryItem>[];
+    final hasHistory = historyItems.isNotEmpty;
+    final effectiveTabIndex = hasHistory ? _catalogTabIndex : 0;
+
     final filteredProducts = _filterProducts(orderProvider.products);
+    final filteredHistory = _filterHistoryItems(historyItems);
     final isFiltering = _productSearchQuery.trim().isNotEmpty;
+    final activeProductsById = <int, ProductModel>{
+      for (final product in orderProvider.products) product.id: product,
+    };
+
+    final shownCount = effectiveTabIndex == 1 ? filteredHistory.length : filteredProducts.length;
+    final totalCount = effectiveTabIndex == 1 ? historyItems.length : orderProvider.products.length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -487,13 +540,11 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
             runSpacing: 4,
             children: [
               Text(
-                'Katalog Produk Tersedia',
+                effectiveTabIndex == 1 ? 'Produk Pernah Dibeli Toko Ini' : 'Katalog Produk Tersedia',
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.textPrimary),
               ),
               Text(
-                isFiltering
-                    ? '${filteredProducts.length} / ${orderProvider.products.length} produk'
-                    : '${orderProvider.products.length} produk',
+                isFiltering ? '$shownCount / $totalCount produk' : '$totalCount produk',
                 style: TextStyle(
                   fontSize: 12,
                   color: AppColors.textMuted,
@@ -503,16 +554,155 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
             ],
           ),
         ),
+        if (hasHistory) ...[
+          const SizedBox(height: 10),
+          TactileSegmentedControl(
+            labels: [
+              'Semua Produk',
+              'Pernah Dibeli (${historyItems.length})',
+            ],
+            selectedIndex: effectiveTabIndex,
+            onChanged: (idx) => setState(() => _catalogTabIndex = idx),
+          ),
+        ],
         const SizedBox(height: 10),
         TactileSearchField(
           controller: _productSearchController,
-          hintText: 'Cari nama produk...',
+          hintText: effectiveTabIndex == 1 ? 'Cari produk pernah dibeli...' : 'Cari nama produk...',
           query: _productSearchQuery,
           onChanged: (value) => setState(() => _productSearchQuery = value),
           onClear: _resetProductSearch,
         ),
         const SizedBox(height: 14),
-        if (filteredProducts.isEmpty)
+        if (effectiveTabIndex == 1) ...[
+          if (filteredHistory.isEmpty)
+            StateFeedbackView(
+              icon: Icons.search_off_outlined,
+              title: 'Riwayat produk tidak ditemukan',
+              description: 'Tidak ada produk pernah dibeli yang cocok dengan "$_productSearchQuery".',
+              actionLabel: 'Reset Pencarian',
+              onAction: _resetProductSearch,
+            )
+          else
+            ResponsiveRowsBuilder(
+              minTwoColumnWidth: 580,
+              minThreeColumnWidth: 1080,
+              items: filteredHistory.map((item) {
+                final activeProduct = activeProductsById[item.productId];
+                final canReorder = activeProduct != null && item.isActive;
+                final currentPrice = activeProduct != null
+                    ? activeProduct.getPriceByUnit(item.unit)
+                    : item.currentPrice;
+
+                return SculptedCard(
+                  radius: 10,
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            Text(
+                              item.productName,
+                              style: TextStyle(
+                                fontFamily: AppTheme.displayFontFamily,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14.5,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            if (!canReorder)
+                              StatusDotLabel(
+                                label: 'Nonaktif',
+                                color: AppColors.textMuted,
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${item.orderCount}x pesan · Terakhir ${item.lastQuantity} ${item.unitLabel} (${DateFormatter.formatDate(item.lastPurchasedAt)})',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                          fontFeatures: AppTheme.tabularFigures,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        decoration: BoxDecoration(
+                          color: AppColors.inputFill,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: canReorder
+                            ? Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
+                                runSpacing: 2,
+                                children: [
+                                  Text(
+                                    'Harga ${item.unitLabel} saat ini',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                  Text(
+                                    CurrencyFormatter.format(currentPrice),
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textPrimary,
+                                      fontFeatures: AppTheme.tabularFigures,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Text(
+                                'Produk tidak lagi tersedia di katalog aktif',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                      ),
+                      if (canReorder) ...[
+                        const SizedBox(height: 12),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primarySurface,
+                              foregroundColor: AppColors.primary,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                            ),
+                            icon: const Icon(Icons.replay_rounded, size: 16),
+                            label: const Text('Pesan Lagi'),
+                            onPressed: () => _showAddProductDialog(
+                              activeProduct,
+                              initialUnit: item.unit,
+                              initialQuantity: item.lastQuantity,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+        ] else if (filteredProducts.isEmpty)
           StateFeedbackView(
             icon: Icons.search_off_outlined,
             title: 'Produk tidak ditemukan',

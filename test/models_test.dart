@@ -3,6 +3,7 @@ import 'package:m21_sales_app/data/models/order_model.dart';
 import 'package:m21_sales_app/data/models/order_return_model.dart';
 import 'package:m21_sales_app/data/models/payment_model.dart';
 import 'package:m21_sales_app/data/models/store_model.dart';
+import 'package:m21_sales_app/data/models/store_product_history_model.dart';
 import 'package:m21_sales_app/data/models/user_model.dart';
 
 void main() {
@@ -185,6 +186,69 @@ void main() {
       expect(ret.totalReturnAmount, 200000);
       expect(ret.items, hasLength(1));
       expect(ret.items.first.conditionLabel, 'Rusak / Kemasan Bocor');
+    });
+
+    test('StoreProductHistoryResult deserializes summary and products cleanly', () {
+      final result = StoreProductHistoryResult.fromJson({
+        'period': '30d',
+        'summary': {
+          'total_orders': 3,
+          'unique_products': 2,
+          'total_units': 11,
+          'total_returned_units': 1,
+          'total_spent': '2100000',
+          'last_order_at': '2026-12-28T09:15:00Z',
+        },
+        'data': [
+          {
+            'product_id': '1',
+            'product_name': 'Kopi M21 Signature Blend',
+            'sku': 'KOP-M21',
+            'unit': 'BOX',
+            'is_active': true,
+            'current_price': 520000,
+            'order_count': 2,
+            'total_quantity': 4,
+            'returned_quantity': 1,
+            'net_quantity': 3,
+            'total_spent': 1560000,
+            'last_quantity': 2,
+            'last_unit_price': 520000,
+            'last_order_id': 9,
+            'last_order_number': 'M21-20261228-0009',
+            'last_purchased_at': '2026-12-28T09:15:00Z',
+          },
+          {
+            'product_id': 99,
+            'product_name': 'Biskuit Lama',
+            'unit': 'pack',
+            'is_active': 0,
+            'current_price': 90000,
+            'order_count': 1,
+            'total_quantity': 8,
+            'returned_quantity': 0,
+            'total_spent': 540000,
+            'last_quantity': 8,
+            'last_unit_price': 67500,
+            'last_order_id': 4,
+            'last_order_number': 'M21-20261201-0004',
+            'last_purchased_at': '2026-12-01T08:00:00Z',
+          },
+        ],
+      });
+
+      expect(result.period, '30d');
+      expect(result.summary.totalOrders, 3);
+      expect(result.summary.totalUnits, 11);
+      expect(result.summary.totalReturnedUnits, 1);
+      expect(result.summary.totalSpent, 2100000);
+      expect(result.products, hasLength(2));
+      expect(result.products.first.unit, 'box');
+      expect(result.products.first.unitLabel, 'BOX');
+      expect(result.products.first.netQuantity, 3);
+      expect(result.products.first.isActive, isTrue);
+      expect(result.products.last.isActive, isFalse);
+      expect(result.products.last.netQuantity, 8);
     });
   });
 }

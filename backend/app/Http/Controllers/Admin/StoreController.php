@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\StoreProductHistoryService;
 use Illuminate\Http\Request;
 
 class StoreController extends Controller
@@ -14,7 +15,7 @@ class StoreController extends Controller
         $search = trim((string) $request->query('q', ''));
         $salesId = $request->query('sales_id');
 
-        $query = Store::with(['user', 'orders.payment'])->orderBy('store_name');
+        $query = Store::with(['user', 'orders.payment', 'orders.returns'])->orderBy('store_name');
 
         if (!empty($salesId)) {
             $query->where('user_id', (int) $salesId);
@@ -34,6 +35,41 @@ class StoreController extends Controller
         $salesUsers = User::where('role', 'sales')->orderBy('name')->get();
 
         return view('admin.stores.index', compact('stores', 'salesUsers', 'search', 'salesId'));
+    }
+
+    public function show(Request $request, Store $store, StoreProductHistoryService $historyService)
+    {
+        $store->load(['user', 'orders.payment', 'orders.returns']);
+
+        $period = (string) $request->query('period', 'all');
+        $search = trim((string) $request->query('q', ''));
+        $history = $historyService->getForStore($store, $period, $search);
+
+        $unpaidTotal = 0.0;
+        $hasOverdue = false;
+        foreach ($store->orders as $ord) {
+            if ($ord->order_status === 'cancelled') {
+                continue;
+            }
+            $rem = $ord->remainingAmount();
+            if ($rem > 0.01) {
+                $unpaidTotal += $rem;
+                if ($ord->isOverdue()) {
+                    $hasOverdue = true;
+                }
+            }
+        }
+
+        return view('admin.stores.show', [
+            'store' => $store,
+            'period' => $history['period'],
+            'search' => $search,
+            'summary' => $history['summary'],
+            'products' => $history['products'],
+            'recentTransactions' => $history['recent_transactions'],
+            'unpaidTotal' => round($unpaidTotal, 2),
+            'hasOverdue' => $hasOverdue,
+        ]);
     }
 
     public function edit(Store $store)

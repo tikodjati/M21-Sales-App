@@ -35,6 +35,7 @@ Route::middleware(['auth:sanctum', 'throttle:api-general'])->group(function () {
     Route::get('/stores', [StoreController::class, 'index']);
     Route::post('/stores', [StoreController::class, 'store']);
     Route::get('/stores/{id}', [StoreController::class, 'show']);
+    Route::get('/stores/{id}/product-history', [StoreController::class, 'productHistory']);
 
     // Visits & Geofence Check-in
     Route::post('/visits/check-in', [VisitController::class, 'checkIn']);
