@@ -31,7 +31,6 @@
       <div class="summary-value tabular">Rp {{ number_format($summary['deduct_bill_total'] + $summary['refund_total'], 0, ',', '.') }}</div>
       <div class="summary-sub tabular">
         <span>Potong Rp {{ number_format($summary['deduct_bill_total'], 0, ',', '.') }}</span>
-        <span class="meta-dot" aria-hidden="true">&middot;</span>
         <span>Refund Rp {{ number_format($summary['refund_total'], 0, ',', '.') }}</span>
       </div>
     </div>
@@ -119,9 +118,8 @@
               <tr>
                 <td>
                   <div class="fw-600" style="color:var(--text-primary);">{{ $ret->store?->store_name ?? 'Toko' }}</div>
-                  <div class="meta-row">
+                  <div class="meta-stack" style="margin-top:2px;">
                     <span class="order-code">#{{ $ret->return_number }}</span>
-                    <span class="meta-dot" aria-hidden="true">&middot;</span>
                     <span class="tabular">{{ $ret->created_at->format('d M Y, H:i') }}</span>
                   </div>
                 </td>

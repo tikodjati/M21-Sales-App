@@ -61,9 +61,7 @@
       </div>
       <div class="summary-sub tabular">
         <span>{{ $stats['pending_returns'] }} retur</span>
-        <span class="meta-dot" aria-hidden="true">&middot;</span>
         <span>{{ $stats['pending_discount'] }} diskon</span>
-        <span class="meta-dot" aria-hidden="true">&middot;</span>
         <span>{{ $stats['pending_transfer'] }} transfer</span>
       </div>
     </div>
@@ -125,9 +123,8 @@
                 <tr>
                   <td>
                     <div class="fw-600" style="color:var(--text-primary);">{{ $order->store?->store_name ?? 'Toko' }}</div>
-                    <div class="meta-row">
+                    <div class="meta-stack" style="margin-top:2px;">
                       <span class="order-code">#{{ $order->order_number }}</span>
-                      <span class="meta-dot" aria-hidden="true">&middot;</span>
                       <span>{{ $order->user?->name ?? 'Sales' }}</span>
                     </div>
                   </td>

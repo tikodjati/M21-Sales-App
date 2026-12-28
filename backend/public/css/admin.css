@@ -179,6 +179,8 @@ html.dark .theme-toggle .icon-moon { display: none; }
 html, body {
   margin: 0;
   padding: 0;
+  max-width: 100%;
+  overflow-x: hidden;
   background: var(--surface-page);
   color: var(--text-body);
   font-family: var(--font-body);
@@ -432,6 +434,11 @@ a:hover { text-decoration: underline; }
   cursor: pointer;
 }
 
+.breadcrumb {
+  min-width: 0;
+  overflow: hidden;
+}
+
 .breadcrumb ol {
   list-style: none;
   margin: 0;
@@ -440,6 +447,7 @@ a:hover { text-decoration: underline; }
   align-items: center;
   gap: 6px;
   font-size: 13px;
+  min-width: 0;
 }
 
 .breadcrumb li {
@@ -447,11 +455,15 @@ a:hover { text-decoration: underline; }
   align-items: center;
   gap: 6px;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .breadcrumb li[aria-current="page"] {
   color: var(--text-primary);
   font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .topbar-right {
@@ -1349,7 +1361,13 @@ html.dark .suggest-panel {
 
 @media (max-width: 520px) {
   .kpi-grid { grid-template-columns: 1fr; }
+  .topbar { padding: 0 12px; gap: 6px; }
+  .topbar-right { gap: 6px; }
+  .content-wrap { padding: 14px 12px 28px; }
   .cmd-trigger-label, .cmd-trigger .kbd { display: none; }
+  .theme-toggle [data-theme-label] { display: none; }
+  .theme-toggle { padding: 0 9px; }
+  .cmd-trigger { padding: 0 9px; }
 }
 
 /* Structured Product Filters & Metadata Tags */
