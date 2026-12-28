@@ -8,9 +8,13 @@ class ApiEndpoints {
   static const String _prefLastWifiHostKey = 'last_working_wifi_host';
   static const int serverPort = 8000;
 
-  /// Opsional: URL server cloud saat build APK Release, misal:
-  /// flutter build apk --release --dart-define=API_BASE_URL=https://m21-sales-trial.onrender.com
-  static const String compiledBaseUrl = String.fromEnvironment('API_BASE_URL');
+  /// Default server cloud aktif sehingga `flutter run` lokal langsung tersambung ke sistem terdeploy.
+  /// Bisa dioverride saat build/run via: --dart-define=API_BASE_URL=http://127.0.0.1:8000
+  static const String defaultCloudBaseUrl = 'https://m21-sales-app.vercel.app';
+  static const String compiledBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: defaultCloudBaseUrl,
+  );
 
   static String _host = compiledBaseUrl.trim().isNotEmpty
       ? normalizeHostInput(compiledBaseUrl)

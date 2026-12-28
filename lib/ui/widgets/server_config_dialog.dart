@@ -120,7 +120,7 @@ class _ServerConfigDialogState extends State<ServerConfigDialog> {
               enabled: !_isBusy,
               decoration: const InputDecoration(
                 labelText: 'Alamat Server / URL Backend',
-                hintText: 'Contoh: https://m21-sales-trial.onrender.com atau 192.168.1.9',
+                hintText: 'Contoh: https://m21-sales-app.vercel.app atau 192.168.1.9',
                 prefixIcon: Icon(Icons.dns_outlined),
               ),
               keyboardType: TextInputType.url,
