@@ -48,6 +48,15 @@
                 <span>Pesanan &amp; Tagihan</span>
               </a>
             </li>
+            <li>
+              <a href="{{ route('admin.returns.index') }}" class="nav-link {{ request()->routeIs('admin.returns.*') ? 'active' : '' }}" @if(request()->routeIs('admin.returns.*')) aria-current="page" @endif>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+                <span>Retur</span>
+                @if (($navPendingReturnsCount ?? 0) > 0)
+                  <span class="nav-badge tabular" aria-label="{{ $navPendingReturnsCount }} retur menunggu persetujuan">{{ $navPendingReturnsCount }}</span>
+                @endif
+              </a>
+            </li>
           </ul>
         </div>
 
@@ -162,6 +171,14 @@
         <ul class="nav-list" role="list">
           <li><a href="{{ route('admin.dashboard') }}" class="nav-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">Dashboard</a></li>
           <li><a href="{{ route('admin.orders.index') }}" class="nav-link {{ request()->routeIs('admin.orders.*') ? 'active' : '' }}">Pesanan &amp; Tagihan</a></li>
+          <li>
+            <a href="{{ route('admin.returns.index') }}" class="nav-link {{ request()->routeIs('admin.returns.*') ? 'active' : '' }}">
+              <span>Retur</span>
+              @if (($navPendingReturnsCount ?? 0) > 0)
+                <span class="nav-badge tabular">{{ $navPendingReturnsCount }}</span>
+              @endif
+            </a>
+          </li>
           <li><a href="{{ route('admin.products.index') }}" class="nav-link {{ request()->routeIs('admin.products.*') ? 'active' : '' }}">Master Produk</a></li>
           <li><a href="{{ route('admin.stores.index') }}" class="nav-link {{ request()->routeIs('admin.stores.*') ? 'active' : '' }}">Data Toko</a></li>
           <li><a href="{{ route('admin.users.index') }}" class="nav-link {{ request()->routeIs('admin.users.*') ? 'active' : '' }}">Akun Sales</a></li>
@@ -189,6 +206,7 @@
       <li class="cmd-item" role="option" data-keywords="tambah produk baru barang katalog"><a href="{{ route('admin.products.create') }}"><span>+ Tambah Produk Baru</span><span class="text-muted">Aksi</span></a></li>
       <li class="cmd-item" role="option" data-keywords="master produk barang harga pack box"><a href="{{ route('admin.products.index') }}"><span>Master Produk / Barang</span><span class="text-muted">Halaman</span></a></li>
       <li class="cmd-item" role="option" data-keywords="pesanan order tagihan cicilan"><a href="{{ route('admin.orders.index') }}"><span>Pesanan &amp; Tagihan</span><span class="text-muted">Halaman</span></a></li>
+      <li class="cmd-item" role="option" data-keywords="retur kiriman tagihan barang rusak pengembalian approval"><a href="{{ route('admin.returns.index') }}"><span>Approval Retur Kiriman &amp; Tagihan</span><span class="text-muted">Halaman</span></a></li>
       <li class="cmd-item" role="option" data-keywords="overdue jatuh tempo menunggak"><a href="{{ route('admin.orders.index', ['filter' => 'overdue']) }}"><span>Filter Tagihan Overdue</span><span class="text-muted">Filter</span></a></li>
       <li class="cmd-item" role="option" data-keywords="transfer bri verifikasi bukti"><a href="{{ route('admin.orders.index', ['filter' => 'transfer_pending']) }}"><span>Verifikasi Transfer BRI</span><span class="text-muted">Filter</span></a></li>
       <li class="cmd-item" role="option" data-keywords="toko teritori peta gps"><a href="{{ route('admin.stores.index') }}"><span>Data Toko &amp; Teritori</span><span class="text-muted">Halaman</span></a></li>

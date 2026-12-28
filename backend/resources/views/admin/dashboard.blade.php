@@ -14,10 +14,13 @@
     </div>
   </div>
 
-  @if ($stats['pending_discount'] > 0 || $stats['pending_transfer'] > 0)
+  @if ($stats['pending_discount'] > 0 || $stats['pending_transfer'] > 0 || $stats['pending_returns'] > 0)
     <div class="alert alert-warning" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
       <div>
         <strong>Perlu Tindak Lanjut:</strong>
+        @if ($stats['pending_returns'] > 0)
+          <span>{{ $stats['pending_returns'] }} pengajuan retur menunggu persetujuan.</span>
+        @endif
         @if ($stats['pending_discount'] > 0)
           <span>{{ $stats['pending_discount'] }} pesanan meminta evaluasi diskon.</span>
         @endif
@@ -26,6 +29,9 @@
         @endif
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        @if ($stats['pending_returns'] > 0)
+          <a href="{{ route('admin.returns.index', ['status' => 'pending']) }}" class="btn btn-outline btn-sm">Tinjau Retur</a>
+        @endif
         @if ($stats['pending_discount'] > 0)
           <a href="{{ route('admin.orders.index', ['filter' => 'discount']) }}" class="btn btn-outline btn-sm">Cek Diskon</a>
         @endif
@@ -38,9 +44,14 @@
 
   <section class="kpi-grid" aria-label="Metrik operasional utama">
     <article class="kpi-card lead">
-      <div class="kpi-label">Total Omzet Aktif</div>
+      <div class="kpi-label">{{ $stats['approved_returns_total'] > 0 ? 'Omzet Bersih Aktif' : 'Total Omzet Aktif' }}</div>
       <div class="kpi-value tabular">Rp {{ number_format($stats['total_omzet'], 0, ',', '.') }}</div>
-      <div class="kpi-meta tabular">{{ $stats['total_orders'] }} pesanan aktif ({{ $stats['today_orders'] }} hari ini)</div>
+      <div class="kpi-meta-pills">
+        <span class="kpi-meta-pill">{{ $stats['total_orders'] }} pesanan ({{ $stats['today_orders'] }} hari ini)</span>
+        @if ($stats['approved_returns_total'] > 0)
+          <span class="kpi-meta-pill">Retur -Rp {{ number_format($stats['approved_returns_total'], 0, ',', '.') }}</span>
+        @endif
+      </div>
     </article>
 
     <article class="kpi-card">
@@ -101,9 +112,11 @@
                 @php
                   $p = $order->payment;
                   $isPaid = $p && $p->payment_status === 'paid';
-                  $paidAmt = $p ? ($isPaid ? (float)$order->total_amount : (float)($p->paid_amount ?? 0)) : 0;
-                  $isOverdue = $p && !$isPaid && ($p->payment_status === 'overdue' || ($p->payment_method === 'tempo' && $p->due_date && now()->startOfDay()->greaterThan($p->due_date)));
-                  $isPartial = !$isPaid && $paidAmt > 0 && $paidAmt < (float)$order->total_amount;
+                  $netAmt = $order->netAmount();
+                  $paidAmt = $order->effectivePaidAmount();
+                  $remAmt = $order->remainingAmount();
+                  $isOverdue = $order->isOverdue();
+                  $isPartial = !$isPaid && $paidAmt > 0 && $remAmt > 0.01;
                 @endphp
                 <tr>
                   <td>
@@ -115,7 +128,7 @@
                     </div>
                   </td>
                   <td><span class="badge">{{ strtoupper($p?->payment_method ?? 'cash') }}</span></td>
-                  <td class="text-right tabular fw-600" style="color:var(--text-primary);">Rp {{ number_format($order->total_amount, 0, ',', '.') }}</td>
+                  <td class="text-right tabular fw-600" style="color:var(--text-primary);">Rp {{ number_format($netAmt, 0, ',', '.') }}</td>
                   <td>
                     @if ($order->order_status === 'cancelled')
                       <span class="badge badge-danger">Dibatalkan</span>
@@ -166,8 +179,7 @@
             <tbody>
               @foreach ($urgentOverdue as $order)
                 @php
-                  $paidAmt = min((float)$order->total_amount, max(0.0, (float)($order->payment?->paid_amount ?? 0)));
-                  $remAmt = max(0.0, (float)$order->total_amount - $paidAmt);
+                  $remAmt = $order->remainingAmount();
                 @endphp
                 <tr>
                   <td>

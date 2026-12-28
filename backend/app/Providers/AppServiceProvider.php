@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -59,10 +60,22 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(60)->by((string) ($request->user()?->id ?: $request->ip()));
         });
 
+        View::composer('admin.layouts.app', function ($view) {
+            $pendingReturnsCount = 0;
+            try {
+                $pendingReturnsCount = (int) DB::table('order_returns')
+                    ->where('status', 'pending')
+                    ->count();
+            } catch (\Throwable) {
+                $pendingReturnsCount = 0;
+            }
+            $view->with('navPendingReturnsCount', $pendingReturnsCount);
+        });
+
         // Auto-migrate & seed jika database kosong atau belum menjalankan migrasi terbaru
         if (!self::$bootstrapChecked && (getenv('VERCEL') || env('VERCEL'))) {
             self::$bootstrapChecked = true;
-            $marker = '/tmp/.m21_db_bootstrapped_v6';
+            $marker = '/tmp/.m21_db_bootstrapped_v7';
             if (!is_file($marker) && !empty(config('database.connections.pgsql.url'))) {
                 try {
                     Artisan::call('migrate', ['--force' => true]);

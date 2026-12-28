@@ -6,6 +6,7 @@ import '../core/constants/api_endpoints.dart';
 import '../core/network/api_client.dart';
 import '../data/models/product_model.dart';
 import '../data/models/order_model.dart';
+import '../data/models/order_return_model.dart';
 
 class StoreDebtSummary {
   final int overdueCount;
@@ -33,22 +34,31 @@ class OrderProvider extends ChangeNotifier {
   List<ProductModel> _products = [];
   final List<OrderItemModel> _cartItems = [];
   List<OrderModel> _orders = [];
+  List<OrderReturnModel> _returns = [];
 
   bool _isLoading = false;
+  bool _isLoadingReturns = false;
+  bool _isSubmittingReturn = false;
   int? _settlingOrderId;
   String? _errorMessage;
   String? _lastSettlementMessage;
+  String? _lastReturnMessage;
 
   OrderProvider(this._apiClient);
 
   List<ProductModel> get products => _products;
   List<OrderItemModel> get cartItems => _cartItems;
   List<OrderModel> get orders => _orders;
+  List<OrderReturnModel> get returns => _returns;
   bool get isLoading => _isLoading;
+  bool get isLoadingReturns => _isLoadingReturns;
+  bool get isSubmittingReturn => _isSubmittingReturn;
   int? get settlingOrderId => _settlingOrderId;
   bool isSettlingOrder(int orderId) => _settlingOrderId == orderId;
   String? get errorMessage => _errorMessage;
   String? get lastSettlementMessage => _lastSettlementMessage;
+  String? get lastReturnMessage => _lastReturnMessage;
+  int get pendingReturnsCount => _returns.where((r) => r.isPending).length;
 
   List<OrderModel> get overdueOrders =>
       _orders.where((o) => !o.isCancelled && (o.payment?.isOverdue ?? false)).toList();
@@ -386,14 +396,133 @@ class OrderProvider extends ChangeNotifier {
     }
   }
 
+  /// Mengambil daftar riwayat retur kiriman & tagihan
+  Future<void> fetchReturns({String? status, int? orderId}) async {
+    _isLoadingReturns = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final queryParams = <String, dynamic>{
+        if (status != null && status.isNotEmpty) 'status': status,
+        'order_id': ?orderId,
+      };
+      final response = await _apiClient.dio.get(
+        ApiEndpoints.returns,
+        queryParameters: queryParams.isEmpty ? null : queryParams,
+      );
+      if (response.statusCode == 200) {
+        final List rawData = response.data['data'] ?? response.data;
+        _returns = rawData
+            .map((e) => OrderReturnModel.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      }
+    } on DioException catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(
+        e,
+        fallback: 'Gagal memuat riwayat retur.',
+      );
+    } catch (e) {
+      _errorMessage = 'Terjadi kesalahan memuat retur: $e';
+    } finally {
+      _isLoadingReturns = false;
+      notifyListeners();
+    }
+  }
+
+  /// Mengirim pengajuan retur kiriman atau retur tagihan oleh Sales (status awal: pending)
+  Future<bool> submitReturn({
+    required int orderId,
+    required String returnType, // 'delivery' | 'billing'
+    required String resolution, // 'deduct_bill' | 'replace_goods' | 'store_credit' | 'refund'
+    required String reason,
+    String? notes,
+    double? adjustmentAmount,
+    List<Map<String, dynamic>> items = const [],
+    File? photoFile,
+  }) async {
+    if (_isSubmittingReturn) return false;
+    _isSubmittingReturn = true;
+    _errorMessage = null;
+    _lastReturnMessage = null;
+    notifyListeners();
+
+    try {
+      dynamic data;
+      final trimmedNotes = notes?.trim();
+
+      if (photoFile != null) {
+        final formData = FormData();
+        formData.fields.add(MapEntry('order_id', orderId.toString()));
+        formData.fields.add(MapEntry('return_type', returnType));
+        formData.fields.add(MapEntry('resolution', resolution));
+        formData.fields.add(MapEntry('reason', reason.trim()));
+        if (trimmedNotes != null && trimmedNotes.isNotEmpty) {
+          formData.fields.add(MapEntry('notes', trimmedNotes));
+        }
+        if (adjustmentAmount != null && adjustmentAmount > 0) {
+          formData.fields.add(MapEntry('adjustment_amount', adjustmentAmount.toStringAsFixed(0)));
+        }
+        if (items.isNotEmpty) {
+          formData.fields.add(MapEntry('items', jsonEncode(items)));
+        }
+        final fileName = photoFile.path.split(RegExp(r'[/\\]')).last;
+        formData.files.add(MapEntry(
+          'photo',
+          await MultipartFile.fromFile(photoFile.path, filename: fileName),
+        ));
+        data = formData;
+      } else {
+        data = {
+          'order_id': orderId,
+          'return_type': returnType,
+          'resolution': resolution,
+          'reason': reason.trim(),
+          if (trimmedNotes != null && trimmedNotes.isNotEmpty) 'notes': trimmedNotes,
+          if (adjustmentAmount != null && adjustmentAmount > 0) 'adjustment_amount': adjustmentAmount,
+          if (items.isNotEmpty) 'items': items,
+        };
+      }
+
+      final response = await _apiClient.dio.post(ApiEndpoints.returns, data: data);
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        _lastReturnMessage = response.data?['message']?.toString() ??
+            'Pengajuan retur berhasil dikirim dan menunggu persetujuan Admin.';
+        try {
+          await Future.wait([fetchOrders(), fetchReturns()]);
+        } catch (_) {}
+        return true;
+      }
+
+      _errorMessage = response.data?['message']?.toString() ?? 'Gagal mengirim pengajuan retur.';
+      return false;
+    } on DioException catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(
+        e,
+        fallback: 'Gagal mengirim pengajuan retur.',
+      );
+      return false;
+    } catch (e) {
+      _errorMessage = 'Terjadi kesalahan saat mengirim retur: $e';
+      return false;
+    } finally {
+      _isSubmittingReturn = false;
+      notifyListeners();
+    }
+  }
+
   void reset() {
     _products = [];
     _cartItems.clear();
     _orders = [];
+    _returns = [];
     _isLoading = false;
+    _isLoadingReturns = false;
+    _isSubmittingReturn = false;
     _settlingOrderId = null;
     _errorMessage = null;
     _lastSettlementMessage = null;
+    _lastReturnMessage = null;
     notifyListeners();
   }
 }

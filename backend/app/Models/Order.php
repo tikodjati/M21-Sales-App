@@ -47,4 +47,147 @@ class Order extends Model
     {
         return $this->hasOne(Payment::class);
     }
+
+    public function returns()
+    {
+        return $this->hasMany(OrderReturn::class)->latest();
+    }
+
+    /**
+     * Total potongan tagihan dari retur yang sudah disetujui (resolution = deduct_bill).
+     */
+    public function approvedReturnDeduction(): float
+    {
+        if ($this->relationLoaded('returns')) {
+            return round((float) $this->returns
+                ->filter(fn (OrderReturn $r) => $r->status === 'approved' && $r->resolution === 'deduct_bill')
+                ->sum('total_return_amount'), 2);
+        }
+
+        return round((float) $this->returns()
+            ->where('status', 'approved')
+            ->where('resolution', 'deduct_bill')
+            ->sum('total_return_amount'), 2);
+    }
+
+    /**
+     * Total nilai retur disetujui yang mengurangi omzet bersih (selain tukar barang).
+     */
+    public function approvedFinancialReturnTotal(): float
+    {
+        $financialResolutions = ['deduct_bill', 'refund_cash', 'refund_transfer'];
+
+        if ($this->relationLoaded('returns')) {
+            return round((float) $this->returns
+                ->filter(fn (OrderReturn $r) => $r->status === 'approved' && in_array($r->resolution, $financialResolutions, true))
+                ->sum('total_return_amount'), 2);
+        }
+
+        return round((float) $this->returns()
+            ->where('status', 'approved')
+            ->whereIn('resolution', $financialResolutions)
+            ->sum('total_return_amount'), 2);
+    }
+
+    /**
+     * Total seluruh retur yang disetujui pada nota ini (termasuk tukar barang).
+     */
+    public function approvedReturnTotal(): float
+    {
+        if ($this->relationLoaded('returns')) {
+            return round((float) $this->returns
+                ->filter(fn (OrderReturn $r) => $r->status === 'approved')
+                ->sum('total_return_amount'), 2);
+        }
+
+        return round((float) $this->returns()
+            ->where('status', 'approved')
+            ->sum('total_return_amount'), 2);
+    }
+
+    /**
+     * Tagihan bersih setelah dipotong retur deduct_bill yang disetujui.
+     */
+    public function netAmount(): float
+    {
+        return max(0.0, round((float) $this->total_amount - $this->approvedReturnDeduction(), 2));
+    }
+
+    /**
+     * Nominal yang sudah dibayar, dibatasi pada tagihan bersih.
+     */
+    public function effectivePaidAmount(): float
+    {
+        $payment = $this->payment;
+        $net = $this->netAmount();
+        if (!$payment) {
+            return 0.0;
+        }
+        if ($payment->payment_status === 'paid') {
+            return $net;
+        }
+        return min($net, max(0.0, round((float) ($payment->paid_amount ?? 0), 2)));
+    }
+
+    /**
+     * Sisa tagihan yang masih harus dibayar setelah potongan retur dan cicilan.
+     */
+    public function remainingAmount(): float
+    {
+        if ($this->order_status === 'cancelled') {
+            return 0.0;
+        }
+        return max(0.0, round($this->netAmount() - $this->effectivePaidAmount(), 2));
+    }
+
+    public function isOverdue(): bool
+    {
+        if ($this->order_status === 'cancelled') {
+            return false;
+        }
+        $payment = $this->payment;
+        if (!$payment || $payment->payment_status === 'paid' || $this->remainingAmount() <= 0.01) {
+            return false;
+        }
+        if ($payment->payment_status === 'overdue') {
+            return true;
+        }
+        return $payment->payment_method === 'tempo'
+            && $payment->due_date
+            && now()->startOfDay()->greaterThan($payment->due_date);
+    }
+
+    public function pendingReturnCount(): int
+    {
+        if ($this->relationLoaded('returns')) {
+            return $this->returns->where('status', 'pending')->count();
+        }
+        return $this->returns()->where('status', 'pending')->count();
+    }
+
+    public function hasActiveReturns(): bool
+    {
+        if ($this->relationLoaded('returns')) {
+            return $this->returns->contains(fn (OrderReturn $r) => in_array($r->status, ['pending', 'approved'], true));
+        }
+        return $this->returns()->whereIn('status', ['pending', 'approved'])->exists();
+    }
+
+    /**
+     * Jumlah qty suatu order_item yang sudah diretur (pending atau approved).
+     */
+    public function returnedQuantityForItem(int $orderItemId): int
+    {
+        if ($this->relationLoaded('returns')) {
+            return (int) $this->returns
+                ->filter(fn (OrderReturn $r) => in_array($r->status, ['pending', 'approved'], true))
+                ->flatMap(fn (OrderReturn $r) => $r->relationLoaded('items') ? $r->items : $r->items()->get())
+                ->where('order_item_id', $orderItemId)
+                ->sum('quantity');
+        }
+
+        return (int) OrderReturnItem::where('order_item_id', $orderItemId)
+            ->whereHas('orderReturn', fn ($q) => $q->whereIn('status', ['pending', 'approved']))
+            ->sum('quantity');
+    }
 }

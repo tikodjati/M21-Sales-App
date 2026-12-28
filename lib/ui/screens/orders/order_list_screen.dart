@@ -6,6 +6,8 @@ import '../../../core/utils/formatters.dart';
 import '../../../data/models/order_model.dart';
 import '../../../providers/order_provider.dart';
 import '../../widgets/app_ui_components.dart';
+import 'create_return_screen.dart';
+import 'return_list_screen.dart';
 
 class OrderListScreen extends StatefulWidget {
   const OrderListScreen({super.key});
@@ -23,7 +25,9 @@ class _OrderListScreenState extends State<OrderListScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<OrderProvider>().fetchOrders();
+      final provider = context.read<OrderProvider>();
+      provider.fetchOrders();
+      provider.fetchReturns();
     });
   }
 
@@ -231,7 +235,7 @@ class _OrderListScreenState extends State<OrderListScreen> {
                       style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
                     ),
                     Text(
-                      CurrencyFormatter.format(order.totalAmount),
+                      CurrencyFormatter.format(order.netAmount),
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 16,
@@ -243,6 +247,30 @@ class _OrderListScreenState extends State<OrderListScreen> {
                   ],
                 ),
               ),
+              if (!order.isCancelled &&
+                  (order.hasReturnDeduction || order.pendingReturnCount > 0)) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    if (order.hasReturnDeduction)
+                      StatusTag(
+                        label: 'Retur -${CurrencyFormatter.format(order.approvedReturnDeduction)}',
+                        icon: Icons.assignment_return_outlined,
+                        foreground: AppColors.warning,
+                        background: AppColors.warningSurface,
+                      ),
+                    if (order.pendingReturnCount > 0)
+                      StatusTag(
+                        label: '${order.pendingReturnCount} Retur Menunggu',
+                        icon: Icons.schedule_rounded,
+                        foreground: AppColors.primary,
+                        background: AppColors.primarySurface,
+                      ),
+                  ],
+                ),
+              ],
               if (!order.isCancelled && order.isPartiallyPaid) ...[
                 const SizedBox(height: 8),
                 Container(
@@ -330,10 +358,22 @@ class _OrderListScreenState extends State<OrderListScreen> {
                   color: paymentStatusColor,
                 ),
               ),
+              if (order.hasReturnDeduction) ...[
+                const SizedBox(height: 3),
+                Text(
+                  'Nota Awal: ${CurrencyFormatter.format(order.totalAmount)} · Potongan Retur: -${CurrencyFormatter.format(order.approvedReturnDeduction)}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.warning,
+                    fontFeatures: AppTheme.tabularFigures,
+                  ),
+                ),
+              ],
               if (order.isPartiallyPaid) ...[
                 const SizedBox(height: 3),
                 Text(
-                  'Terbayar: ${CurrencyFormatter.format(order.paidAmount)} | Sisa: ${CurrencyFormatter.format(order.remainingAmount)}',
+                  'Terbayar: ${CurrencyFormatter.format(order.paidAmount)} · Sisa: ${CurrencyFormatter.format(order.remainingAmount)}',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -362,39 +402,65 @@ class _OrderListScreenState extends State<OrderListScreen> {
               ],
             ],
           ),
-          if (!order.isCancelled && !hasReceivedPayment) ...[
+          if (!order.isCancelled) ...[
             const SizedBox(height: 14),
-            Align(
-              alignment: Alignment.centerRight,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: AppColors.dangerSurface,
-                  foregroundColor: AppColors.danger,
-                  side: BorderSide(color: AppColors.danger.withValues(alpha: 0.3)),
-                ),
-                icon: const Icon(Icons.cancel_outlined, size: 16),
-                label: const Text('Batalkan Pesanan'),
-                onPressed: () => _confirmCancelOrder(order),
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.assignment_return_outlined, size: 16),
+                    label: const Text('Ajukan Retur'),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => CreateReturnScreen(
+                            order: order,
+                            initialReturnType: 'delivery',
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  if (!hasReceivedPayment && !order.hasActiveReturnActivity)
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: AppColors.dangerSurface,
+                        foregroundColor: AppColors.danger,
+                        side: BorderSide(color: AppColors.danger.withValues(alpha: 0.3)),
+                      ),
+                      icon: const Icon(Icons.cancel_outlined, size: 16),
+                      label: const Text('Batalkan Pesanan'),
+                      onPressed: () => _confirmCancelOrder(order),
+                    ),
+                ],
               ),
             ),
-          ] else if (!order.isCancelled && hasReceivedPayment) ...[
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: EdgeInsets.only(top: 1),
-                  child: Icon(Icons.lock_outline, size: 14, color: AppColors.textMuted),
-                ),
-                SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Pesanan yang sudah dibayar atau dicicil tidak dapat dibatalkan.',
-                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+            if (hasReceivedPayment || order.hasActiveReturnActivity) ...[
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Icon(Icons.lock_outline, size: 14, color: AppColors.textMuted),
                   ),
-                ),
-              ],
-            ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      hasReceivedPayment
+                          ? 'Pesanan yang sudah dibayar atau dicicil tidak dapat dibatalkan.'
+                          : 'Pesanan yang memiliki pengajuan retur tidak dapat dibatalkan.',
+                      style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ],
       ),
@@ -415,12 +481,28 @@ class _OrderListScreenState extends State<OrderListScreen> {
         children: [
           EditorialPageHeader(
             title: 'Riwayat Pesanan',
-            subtitle: 'Pantau status pesanan, cicilan & pelunasan',
+            subtitle: 'Pantau pesanan, cicilan & pengajuan retur',
             actions: [
+              TactileIconButton(
+                tooltip: 'Riwayat Retur',
+                icon: Icons.assignment_return_outlined,
+                iconColor: orderProvider.pendingReturnsCount > 0 ? AppColors.warning : null,
+                backgroundColor:
+                    orderProvider.pendingReturnsCount > 0 ? AppColors.warningSurface : null,
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const ReturnListScreen()),
+                  );
+                },
+              ),
               TactileIconButton(
                 tooltip: 'Muat ulang pesanan',
                 icon: Icons.refresh_rounded,
-                onPressed: () => orderProvider.fetchOrders(),
+                onPressed: () {
+                  orderProvider.fetchOrders();
+                  orderProvider.fetchReturns();
+                },
               ),
             ],
           ),

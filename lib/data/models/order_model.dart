@@ -7,6 +7,8 @@ class OrderItemModel {
   final String productName;
   final String unit; // 'pack', 'box' (riwayat lama bisa menyimpan 'pcs')
   int quantity;
+  final int returnedQuantity;
+  final int? returnableQuantityOverride;
   final double unitPrice;
   bool isDiscountRequested; // Toggle ON/OFF oleh Sales
   double discountPercentage; // Ditentukan oleh Admin
@@ -20,12 +22,26 @@ class OrderItemModel {
     required this.productName,
     required this.unit,
     required this.quantity,
+    this.returnedQuantity = 0,
+    this.returnableQuantityOverride,
     required this.unitPrice,
     this.isDiscountRequested = false,
     this.discountPercentage = 0.0,
     this.discountAmount = 0.0,
     required this.subtotal,
   });
+
+  int get returnableQuantity {
+    if (returnableQuantityOverride != null) {
+      return returnableQuantityOverride!.clamp(0, quantity);
+    }
+    return (quantity - returnedQuantity).clamp(0, quantity);
+  }
+
+  double get netUnitPrice {
+    if (quantity <= 0) return unitPrice;
+    return subtotal / quantity;
+  }
 
   void recalculate() {
     final rawSubtotal = unitPrice * quantity;
@@ -36,13 +52,25 @@ class OrderItemModel {
   }
 
   factory OrderItemModel.fromJson(Map<String, dynamic> json) {
+    final qty = json['quantity'] is int
+        ? json['quantity']
+        : (int.tryParse(json['quantity']?.toString() ?? '1') ?? 1);
+    final returnedQty = json['returned_quantity'] is int
+        ? json['returned_quantity']
+        : (int.tryParse(json['returned_quantity']?.toString() ?? '0') ?? 0);
+    final returnableRaw = json['returnable_quantity'] is int
+        ? json['returnable_quantity']
+        : int.tryParse(json['returnable_quantity']?.toString() ?? '');
+
     return OrderItemModel(
       id: json['id'] is int ? json['id'] : int.tryParse(json['id']?.toString() ?? ''),
       orderId: json['order_id'] is int ? json['order_id'] : int.tryParse(json['order_id']?.toString() ?? ''),
       productId: json['product_id'] is int ? json['product_id'] : (int.tryParse(json['product_id']?.toString() ?? '0') ?? 0),
       productName: json['product_name'] ?? json['product']?['product_name'] ?? 'Produk',
       unit: json['unit']?.toString() ?? 'pack',
-      quantity: json['quantity'] is int ? json['quantity'] : (int.tryParse(json['quantity']?.toString() ?? '1') ?? 1),
+      quantity: qty,
+      returnedQuantity: returnedQty,
+      returnableQuantityOverride: returnableRaw,
       unitPrice: (json['unit_price'] is num)
           ? (json['unit_price'] as num).toDouble()
           : (double.tryParse(json['unit_price']?.toString() ?? '0.0') ?? 0.0),
@@ -84,6 +112,10 @@ class OrderModel {
   final String? storeName;
   final int? visitId;
   final double totalAmount;
+  final double approvedReturnAmount;
+  final double approvedReturnDeduction;
+  final double? netAmountOverride;
+  final int pendingReturnCount;
   final String orderStatus; // 'approved', 'processing', 'completed', 'cancelled'
   final String? notes;
   final DateTime createdAt;
@@ -99,6 +131,10 @@ class OrderModel {
     this.storeName,
     this.visitId,
     required this.totalAmount,
+    this.approvedReturnAmount = 0.0,
+    this.approvedReturnDeduction = 0.0,
+    this.netAmountOverride,
+    this.pendingReturnCount = 0,
     required this.orderStatus,
     this.notes,
     required this.createdAt,
@@ -107,19 +143,32 @@ class OrderModel {
   });
 
   bool get isCancelled => orderStatus.toLowerCase() == 'cancelled';
+  bool get hasReturnDeduction => approvedReturnDeduction > 0.01;
+  bool get hasActiveReturnActivity =>
+      pendingReturnCount > 0 || approvedReturnAmount > 0.01 || approvedReturnDeduction > 0.01;
+  bool get hasReturnableItems => items.any((item) => item.returnableQuantity > 0);
+
+  double get netAmount {
+    if (netAmountOverride != null) {
+      return netAmountOverride!.clamp(0.0, totalAmount).toDouble();
+    }
+    return (totalAmount - approvedReturnDeduction).clamp(0.0, totalAmount).toDouble();
+  }
 
   double get paidAmount {
-    if (payment?.isPaid == true) return totalAmount;
+    final effectiveTotal = netAmount;
+    if (payment?.isPaid == true) return effectiveTotal;
     final raw = payment?.paidAmount ?? 0.0;
-    return raw.clamp(0.0, totalAmount).toDouble();
+    return raw.clamp(0.0, effectiveTotal).toDouble();
   }
 
   double get remainingAmount {
-    if (payment?.isPaid == true) return 0.0;
+    if (isCancelled || payment?.isPaid == true) return 0.0;
+    final effectiveTotal = netAmount;
     if (payment?.remainingAmount != null) {
-      return payment!.remainingAmount!.clamp(0.0, totalAmount).toDouble();
+      return payment!.remainingAmount!.clamp(0.0, effectiveTotal).toDouble();
     }
-    return (totalAmount - paidAmount).clamp(0.0, totalAmount).toDouble();
+    return (effectiveTotal - paidAmount).clamp(0.0, effectiveTotal).toDouble();
   }
 
   bool get isPartiallyPaid =>
@@ -145,6 +194,18 @@ class OrderModel {
       totalAmount: (json['total_amount'] is num)
           ? (json['total_amount'] as num).toDouble()
           : (double.tryParse(json['total_amount']?.toString() ?? '0.0') ?? 0.0),
+      approvedReturnAmount: (json['approved_return_amount'] is num)
+          ? (json['approved_return_amount'] as num).toDouble()
+          : (double.tryParse(json['approved_return_amount']?.toString() ?? '0.0') ?? 0.0),
+      approvedReturnDeduction: (json['approved_return_deduction'] is num)
+          ? (json['approved_return_deduction'] as num).toDouble()
+          : (double.tryParse(json['approved_return_deduction']?.toString() ?? '0.0') ?? 0.0),
+      netAmountOverride: (json['net_amount'] is num)
+          ? (json['net_amount'] as num).toDouble()
+          : double.tryParse(json['net_amount']?.toString() ?? ''),
+      pendingReturnCount: json['pending_return_count'] is int
+          ? json['pending_return_count']
+          : (int.tryParse(json['pending_return_count']?.toString() ?? '0') ?? 0),
       orderStatus: json['order_status']?.toString() ?? 'approved',
       notes: json['notes']?.toString(),
       createdAt: json['created_at'] != null

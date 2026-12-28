@@ -14,7 +14,9 @@
         <span class="tabular">{{ $order->created_at->format('d M Y, H:i') }}</span>
       </div>
     </div>
-    <a href="{{ route('admin.orders.index') }}" class="btn btn-outline">Kembali ke Pesanan</a>
+    <div class="header-actions">
+      <a href="{{ route('admin.orders.index') }}" class="btn btn-outline">Kembali ke Pesanan</a>
+    </div>
   </div>
 
   <div class="two-col">
@@ -88,13 +90,94 @@
             </tbody>
           </table>
         </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; padding:14px 18px; border-top:1px solid var(--border-default); background:var(--surface-page);">
-          <span class="fw-600" style="color:var(--text-primary);">Total Nota Pesanan</span>
-          <span class="font-display tabular fw-600" style="font-size:19px; color:var(--accent-default);">
-            Rp {{ number_format($order->total_amount, 0, ',', '.') }}
-          </span>
+        <div style="display:grid; gap:6px; padding:14px 18px; border-top:1px solid var(--border-default); background:var(--surface-page);">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="fw-600" style="color:var(--text-primary);">Total Nota Pesanan</span>
+            <span class="font-display tabular fw-600" style="font-size:{{ $approvedDeduction > 0 ? '15px' : '19px' }}; color:{{ $approvedDeduction > 0 ? 'var(--text-primary)' : 'var(--accent-default)' }};">
+              Rp {{ number_format($order->total_amount, 0, ',', '.') }}
+            </span>
+          </div>
+          @if ($approvedDeduction > 0)
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:13px;">
+              <span style="color:var(--status-warning-text); font-weight:500;">Potongan Retur Disetujui</span>
+              <span class="tabular fw-600" style="color:var(--status-warning-text);">
+                - Rp {{ number_format($approvedDeduction, 0, ',', '.') }}
+              </span>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; padding-top:6px; border-top:1px solid var(--border-default);">
+              <span class="fw-600" style="color:var(--text-primary);">Tagihan Bersih Setelah Retur</span>
+              <span class="font-display tabular fw-600" style="font-size:19px; color:var(--accent-default);">
+                Rp {{ number_format($netTotal, 0, ',', '.') }}
+              </span>
+            </div>
+          @endif
         </div>
       </section>
+
+      @if ($order->returns->isNotEmpty() || $order->order_status !== 'cancelled')
+        <section class="card card-flush">
+          <header class="card-header">
+            <h2 class="card-title">Riwayat Retur Nota Ini</h2>
+            <div class="row-actions">
+              @if ($pendingReturnsCount > 0)
+                <span class="badge badge-warning tabular">{{ $pendingReturnsCount }} menunggu approval</span>
+              @endif
+              <a href="{{ route('admin.returns.index') }}" class="btn btn-outline btn-sm">Semua Retur</a>
+            </div>
+          </header>
+          @if ($order->returns->isEmpty())
+            <div style="padding:16px 18px; font-size:13px; color:var(--text-muted);">
+              Belum ada pengajuan retur dari sales untuk nota ini.
+            </div>
+          @else
+            <div class="table-scroll" role="region" aria-label="Riwayat retur nota" tabindex="0">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">No. Retur</th>
+                    <th scope="col">Jenis &amp; Penyelesaian</th>
+                    <th scope="col" class="text-right">Nilai</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @foreach ($order->returns as $ret)
+                    <tr>
+                      <td>
+                        <div class="fw-600" style="color:var(--text-primary);">#{{ $ret->return_number }}</div>
+                        <div class="text-muted tabular" style="font-size:11.5px;">{{ $ret->created_at->format('d M Y, H:i') }}</div>
+                      </td>
+                      <td>
+                        <div class="prod-meta-row" style="margin-top:0;">
+                          <span class="badge {{ $ret->return_type === 'delivery' ? 'badge-primary' : 'badge-warning' }}">{{ $ret->returnTypeLabel() }}</span>
+                          <span class="badge">{{ $ret->resolutionLabel() }}</span>
+                        </div>
+                        <div class="text-muted" style="font-size:12px; margin-top:3px;">{{ $ret->reason }}</div>
+                      </td>
+                      <td class="text-right tabular fw-600" style="color:var(--text-primary);">Rp {{ number_format($ret->total_return_amount, 0, ',', '.') }}</td>
+                      <td>
+                        @if ($ret->status === 'approved')
+                          <span class="badge badge-success">Disetujui</span>
+                        @elseif ($ret->status === 'rejected')
+                          <span class="badge badge-danger">Ditolak</span>
+                        @else
+                          <span class="badge badge-warning">Menunggu</span>
+                        @endif
+                      </td>
+                      <td class="text-right">
+                        <a href="{{ route('admin.returns.show', $ret) }}" class="btn btn-outline btn-sm">
+                          {{ $ret->status === 'pending' ? 'Tinjau' : 'Detail' }}
+                        </a>
+                      </td>
+                    </tr>
+                  @endforeach
+                </tbody>
+              </table>
+            </div>
+          @endif
+        </section>
+      @endif
 
       @if ($order->payment?->proof_of_transfer_url)
         @php
@@ -139,7 +222,7 @@
       @php
         $payment = $order->payment;
         $isPaid = $payment && $payment->payment_status === 'paid';
-        $pct = (float)$order->total_amount > 0 ? min(100, round(($paid / (float)$order->total_amount) * 100)) : 0;
+        $pct = $netTotal > 0 ? min(100, round(($paid / $netTotal) * 100)) : ($isPaid ? 100 : 0);
       @endphp
       <section class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -164,6 +247,16 @@
             <div style="display:flex; justify-content:space-between;">
               <span class="text-muted">Jatuh Tempo</span>
               <span class="fw-600 tabular" style="color:{{ $isOverdue ? 'var(--status-danger-text)' : 'inherit' }}">{{ $payment->due_date->format('d M Y') }}</span>
+            </div>
+          @endif
+          @if ($approvedDeduction > 0)
+            <div style="display:flex; justify-content:space-between;">
+              <span class="text-muted">Potongan Retur</span>
+              <span class="tabular fw-600" style="color:var(--status-warning-text);">- Rp {{ number_format($approvedDeduction, 0, ',', '.') }}</span>
+            </div>
+            <div style="display:flex; justify-content:space-between;">
+              <span class="text-muted">Tagihan Bersih</span>
+              <span class="tabular fw-600" style="color:var(--text-primary);">Rp {{ number_format($netTotal, 0, ',', '.') }}</span>
             </div>
           @endif
           <div style="display:flex; justify-content:space-between;">

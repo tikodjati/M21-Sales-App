@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\OrderReturnController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\StoreController;
 use App\Http\Controllers\Api\VisitController;
@@ -47,4 +48,8 @@ Route::middleware(['auth:sanctum', 'throttle:api-general'])->group(function () {
     Route::post('/orders', [OrderController::class, 'store']);
     Route::post('/orders/{id}/cancel', [OrderController::class, 'cancel']);
     Route::post('/orders/{id}/mark-paid', [OrderController::class, 'markAsPaid']);
+
+    // Returns (Retur Kiriman & Retur Tagihan)
+    Route::get('/returns', [OrderReturnController::class, 'index']);
+    Route::post('/returns', [OrderReturnController::class, 'store']);
 });

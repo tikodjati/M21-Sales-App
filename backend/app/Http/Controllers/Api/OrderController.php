@@ -22,7 +22,7 @@ class OrderController extends Controller
     {
         $currentUser = $request->user();
 
-        $query = Order::with(['store:id,store_name', 'user:id,name', 'items.product', 'payment'])
+        $query = Order::with(['store:id,store_name', 'user:id,name', 'items.product', 'payment', 'returns.items'])
             ->latest();
 
         if ($currentUser->isSales()) {
@@ -31,26 +31,15 @@ class OrderController extends Controller
 
         $orders = $query->get()->map(function ($order) {
             $payment = $order->payment;
-            $isOverdue = false;
-
-            if ($payment && $payment->payment_status !== 'paid') {
-                if ($payment->payment_status === 'overdue') {
-                    $isOverdue = true;
-                } elseif ($payment->payment_method === 'tempo' && $payment->due_date) {
-                    $isOverdue = now()->startOfDay()->greaterThan($payment->due_date);
-                }
-            }
+            $isOverdue = $order->isOverdue();
 
             $totalAmount = (float) $order->total_amount;
-            $paidAmount = 0.0;
-            $remainingAmount = $totalAmount;
-
-            if ($payment) {
-                $paidAmount = $payment->payment_status === 'paid'
-                    ? $totalAmount
-                    : min($totalAmount, max(0.0, (float) ($payment->paid_amount ?? 0)));
-                $remainingAmount = max(0.0, $totalAmount - $paidAmount);
-            }
+            $approvedReturnAmount = $order->approvedReturnTotal();
+            $approvedReturnDeduction = $order->approvedReturnDeduction();
+            $netAmount = $order->netAmount();
+            $paidAmount = $order->effectivePaidAmount();
+            $remainingAmount = $order->remainingAmount();
+            $pendingReturnCount = $order->pendingReturnCount();
 
             return [
                 'id' => $order->id,
@@ -61,6 +50,10 @@ class OrderController extends Controller
                 'store_name' => $order->store?->store_name ?? 'Toko',
                 'visit_id' => $order->visit_id,
                 'total_amount' => $totalAmount,
+                'approved_return_amount' => $approvedReturnAmount,
+                'approved_return_deduction' => $approvedReturnDeduction,
+                'net_amount' => $netAmount,
+                'pending_return_count' => $pendingReturnCount,
                 'order_status' => $order->order_status,
                 'notes' => $order->notes,
                 'created_at' => $order->created_at,
@@ -80,13 +73,18 @@ class OrderController extends Controller
                         : null,
                     'is_overdue' => $isOverdue,
                 ] : null,
-                'items' => $order->items->map(function ($item) {
+                'items' => $order->items->map(function ($item) use ($order) {
+                    $returnedQty = $order->returnedQuantityForItem($item->id);
+                    $returnableQty = max(0, (int) $item->quantity - $returnedQty);
+
                     return [
                         'id' => $item->id,
                         'product_id' => $item->product_id,
                         'product_name' => $item->product?->product_name ?? 'Produk',
                         'unit' => $item->unit,
                         'quantity' => $item->quantity,
+                        'returned_quantity' => $returnedQty,
+                        'returnable_quantity' => $returnableQty,
                         'unit_price' => (float) $item->unit_price,
                         'is_discount_requested' => (bool) $item->is_discount_requested,
                         'discount_percentage' => (float) $item->discount_percentage,
@@ -291,6 +289,12 @@ class OrderController extends Controller
             ], 422);
         }
 
+        if ($order->hasActiveReturns()) {
+            return response()->json([
+                'message' => 'Pesanan yang memiliki pengajuan atau riwayat retur tidak dapat dibatalkan.',
+            ], 422);
+        }
+
         $order->update([
             'order_status' => 'cancelled',
         ]);
@@ -362,9 +366,10 @@ class OrderController extends Controller
                 ], 422);
             }
 
-            $totalAmount = (float) $order->total_amount;
-            $alreadyPaid = min($totalAmount, max(0.0, (float) ($payment->paid_amount ?? 0)));
-            $currentRemaining = max(0.0, $totalAmount - $alreadyPaid);
+            $order->setRelation('payment', $payment);
+            $netAmount = $order->netAmount();
+            $alreadyPaid = $order->effectivePaidAmount();
+            $currentRemaining = $order->remainingAmount();
 
             if ($currentRemaining <= 0.01) {
                 return response()->json([
@@ -379,12 +384,12 @@ class OrderController extends Controller
                 ], 422);
             }
 
-            $newPaid = min($totalAmount, $alreadyPaid + $payNow);
-            $newRemaining = max(0.0, $totalAmount - $newPaid);
+            $newPaid = min($netAmount, $alreadyPaid + $payNow);
+            $newRemaining = max(0.0, $netAmount - $newPaid);
             $isNowFullyPaid = $newRemaining <= 0.01;
 
             $updatePayment = [
-                'paid_amount' => $isNowFullyPaid ? $totalAmount : $newPaid,
+                'paid_amount' => $isNowFullyPaid ? $netAmount : $newPaid,
                 'payment_status' => $isNowFullyPaid ? 'paid' : $payment->payment_status,
             ];
 
@@ -420,7 +425,7 @@ class OrderController extends Controller
             return response()->json([
                 'message' => $responseMessage,
                 'is_fully_paid' => $isNowFullyPaid,
-                'paid_amount' => $isNowFullyPaid ? $totalAmount : $newPaid,
+                'paid_amount' => $isNowFullyPaid ? $netAmount : $newPaid,
                 'remaining_amount' => $isNowFullyPaid ? 0.0 : $newRemaining,
             ], 200);
         });

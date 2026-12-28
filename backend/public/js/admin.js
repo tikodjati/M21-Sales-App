@@ -151,7 +151,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Auto-submit dropdown filters on Master Produk
+  // Auto-submit dropdown filters on Master Produk & Retur
   document.querySelectorAll('select[data-auto-submit]').forEach((sel) => {
     sel.addEventListener('change', () => {
       if (sel.form) {

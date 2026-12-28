@@ -8,6 +8,8 @@ import '../../../core/utils/formatters.dart';
 import '../../../data/models/order_model.dart';
 import '../../../providers/order_provider.dart';
 import '../../widgets/app_ui_components.dart';
+import 'create_return_screen.dart';
+import 'return_list_screen.dart';
 
 /// Halaman khusus Sales untuk memantau, memfilter, mencatat cicilan, dan melunasi tagihan toko.
 class CollectionsScreen extends StatefulWidget {
@@ -194,7 +196,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
             const Divider(),
             const SizedBox(height: 8),
             Text(
-              '${overdueOrders.length} tagihan jatuh tempo di $overdueStoreCount toko | ${upcomingOrders.length} tempo berjalan',
+              '${overdueOrders.length} tagihan jatuh tempo di $overdueStoreCount toko · ${upcomingOrders.length} tempo berjalan',
               style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
             ),
           ],
@@ -262,8 +264,8 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
     final delayText = (isOverdue && (payment?.overdueDays ?? 0) > 0)
         ? 'Terlambat ${payment!.overdueDays} hari'
         : null;
-    final progressRatio = order.totalAmount > 0
-        ? (order.paidAmount / order.totalAmount).clamp(0.0, 1.0)
+    final progressRatio = order.netAmount > 0
+        ? (order.paidAmount / order.netAmount).clamp(0.0, 1.0)
         : 0.0;
 
     return SculptedCard(
@@ -300,9 +302,32 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            '#${order.orderNumber} | ${DateFormatter.formatDate(order.createdAt)}',
+            '#${order.orderNumber} · ${DateFormatter.formatDate(order.createdAt)}',
             style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
           ),
+          if (order.hasReturnDeduction || order.pendingReturnCount > 0) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                if (order.hasReturnDeduction)
+                  StatusTag(
+                    label: 'Potongan Retur -${CurrencyFormatter.format(order.approvedReturnDeduction)}',
+                    icon: Icons.assignment_return_outlined,
+                    foreground: AppColors.warning,
+                    background: AppColors.warningSurface,
+                  ),
+                if (order.pendingReturnCount > 0)
+                  StatusTag(
+                    label: '${order.pendingReturnCount} Retur Menunggu',
+                    icon: Icons.schedule_rounded,
+                    foreground: AppColors.primary,
+                    background: AppColors.primarySurface,
+                  ),
+              ],
+            ),
+          ],
           if (payment?.dueDate != null) ...[
             const SizedBox(height: 10),
             Container(
@@ -344,7 +369,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                       runSpacing: 4,
                       children: [
                         Text(
-                          'Total: ${CurrencyFormatter.format(order.totalAmount)}',
+                          'Tagihan: ${CurrencyFormatter.format(order.netAmount)}',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppColors.textSecondary,
@@ -456,11 +481,13 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      (!isPaid && isPartiallyPaid) ? 'Sisa Tagihan' : 'Total Tagihan',
+                      (!isPaid && (isPartiallyPaid || order.hasReturnDeduction))
+                          ? 'Sisa Tagihan'
+                          : 'Total Tagihan',
                       style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                     ),
                     Text(
-                      CurrencyFormatter.format(isPaid ? order.totalAmount : order.remainingAmount),
+                      CurrencyFormatter.format(isPaid ? order.netAmount : order.remainingAmount),
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 18,
@@ -472,31 +499,74 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                   ],
                 ),
                 if (!isPaid)
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.isDarkMode
-                          ? const Color(0xFF166534)
-                          : AppColors.success,
-                      foregroundColor: Colors.white,
-                    ),
-                    icon: isSettling
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                          )
-                        : const Icon(Icons.payments_outlined, size: 18),
-                    label: const Text('Bayar / Cicil'),
-                    onPressed: (isSettling || orderProvider.settlingOrderId != null)
-                        ? null
-                        : () => _showSettleDialog(order),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.assignment_return_outlined, size: 16),
+                        label: const Text('Retur'),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => CreateReturnScreen(
+                                order: order,
+                                initialReturnType: 'billing',
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.isDarkMode
+                              ? const Color(0xFF166534)
+                              : AppColors.success,
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: isSettling
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              )
+                            : const Icon(Icons.payments_outlined, size: 18),
+                        label: const Text('Bayar / Cicil'),
+                        onPressed: (isSettling || orderProvider.settlingOrderId != null)
+                            ? null
+                            : () => _showSettleDialog(order),
+                      ),
+                    ],
                   )
                 else
-                  StatusTag(
-                    label: 'Sudah Lunas',
-                    icon: Icons.verified_outlined,
-                    foreground: AppColors.success,
-                    background: AppColors.successSurface,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.assignment_return_outlined, size: 16),
+                        label: const Text('Ajukan Retur'),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => CreateReturnScreen(
+                                order: order,
+                                initialReturnType: 'delivery',
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      StatusTag(
+                        label: 'Sudah Lunas',
+                        icon: Icons.verified_outlined,
+                        foreground: AppColors.success,
+                        background: AppColors.successSurface,
+                      ),
+                    ],
                   ),
               ],
             ),
@@ -535,8 +605,18 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
         children: [
           EditorialPageHeader(
             title: 'Penagihan & Jatuh Tempo',
-            subtitle: 'Pilih toko lalu catat cicilan atau pelunasan',
+            subtitle: 'Catat cicilan, pelunasan, atau ajukan retur tagihan',
             actions: [
+              TactileIconButton(
+                tooltip: 'Riwayat Retur',
+                icon: Icons.assignment_return_outlined,
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const ReturnListScreen()),
+                  );
+                },
+              ),
               TactileIconButton(
                 tooltip: 'Muat ulang tagihan',
                 icon: Icons.refresh_rounded,
@@ -735,7 +815,7 @@ class _SettlePaymentDialogState extends State<_SettlePaymentDialog> {
     super.initState();
     _remaining = widget.order.remainingAmount > 0
         ? widget.order.remainingAmount
-        : widget.order.totalAmount;
+        : widget.order.netAmount;
     _fullRemainingInt = _remaining.round();
     _amountController = TextEditingController(
       text: CurrencyFormatter.formatDigits(_fullRemainingInt),
@@ -944,7 +1024,7 @@ class _SettlePaymentDialogState extends State<_SettlePaymentDialog> {
             if (order.isPartiallyPaid) ...[
               const SizedBox(height: 6),
               Text(
-                'Total Awal: ${CurrencyFormatter.format(order.totalAmount)} | Terbayar: ${CurrencyFormatter.format(order.paidAmount)}',
+                'Tagihan: ${CurrencyFormatter.format(order.netAmount)} · Terbayar: ${CurrencyFormatter.format(order.paidAmount)}',
                 style: TextStyle(
                   fontSize: 12,
                   color: AppColors.textSecondary,

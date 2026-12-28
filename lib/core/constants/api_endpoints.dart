@@ -344,6 +344,9 @@ class ApiEndpoints {
   static String cancelOrder(int id) => '$baseUrl/orders/$id/cancel';
   static String markOrderPaid(int id) => '$baseUrl/orders/$id/mark-paid';
 
+  // Returns (Retur Kiriman & Tagihan)
+  static String get returns => '$baseUrl/returns';
+
   // Bank Account Info
   static const String briAccountNumber = '300601003045505';
   static const String briAccountName = 'PT M21 Corporation';

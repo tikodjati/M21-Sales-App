@@ -4,42 +4,48 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
-use App\Models\Product;
-use App\Models\Store;
-use App\Models\User;
-
 use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
     public function index()
     {
-        $allOrders = Order::with(['store', 'user', 'payment', 'items'])
+        $allOrders = Order::with(['store', 'user', 'payment', 'items', 'returns'])
             ->latest()
             ->get();
 
         $activeOrders = $allOrders->where('order_status', '!=', 'cancelled');
 
-        $totalOmzet = $activeOrders->sum('total_amount');
+        $grossOmzet = (float) $activeOrders->sum('total_amount');
+        $approvedReturnsTotal = (float) $activeOrders->sum(fn (Order $o) => $o->approvedFinancialReturnTotal());
+        $totalOmzet = max(0.0, round($grossOmzet - $approvedReturnsTotal, 2));
+
         $todayOrdersCount = $activeOrders
             ->filter(fn ($o) => $o->created_at && $o->created_at->isToday())
             ->count();
 
-        $overdueOrders = $activeOrders->filter(fn ($o) => $this->isOrderOverdue($o));
-        $overdueTotal = $overdueOrders->sum(fn ($o) => $this->remainingAmount($o));
+        $overdueOrders = $activeOrders->filter(fn (Order $o) => $o->isOverdue());
+        $overdueTotal = (float) $overdueOrders->sum(fn (Order $o) => $o->remainingAmount());
 
-        $activeTempoOrders = $activeOrders->filter(function ($o) {
+        $activeTempoOrders = $activeOrders->filter(function (Order $o) {
             $p = $o->payment;
-            return $p && $p->payment_status !== 'paid' && !$this->isOrderOverdue($o) && $p->payment_method === 'tempo';
+            return $p
+                && $p->payment_status !== 'paid'
+                && !$o->isOverdue()
+                && $p->payment_method === 'tempo'
+                && $o->remainingAmount() > 0.01;
         });
-        $activeTempoTotal = $activeTempoOrders->sum(fn ($o) => $this->remainingAmount($o));
+        $activeTempoTotal = (float) $activeTempoOrders->sum(fn (Order $o) => $o->remainingAmount());
 
-        $pendingTransferCount = $activeOrders->filter(function ($o) {
+        $pendingTransferCount = $activeOrders->filter(function (Order $o) {
             $p = $o->payment;
-            return $p && $p->payment_method === 'transfer' && $p->payment_status !== 'paid';
+            return $p
+                && $p->payment_method === 'transfer'
+                && $p->payment_status !== 'paid'
+                && $o->remainingAmount() > 0.01;
         })->count();
 
-        $pendingDiscountCount = $activeOrders->filter(function ($o) {
+        $pendingDiscountCount = $activeOrders->filter(function (Order $o) {
             return $o->items->contains(fn ($item) => $item->is_discount_requested && (float) $item->discount_percentage <= 0);
         })->count();
 
@@ -48,10 +54,16 @@ class DashboardController extends Controller
                 (SELECT COUNT(*) FROM products WHERE is_active = true) AS active_products,
                 (SELECT COUNT(*) FROM products) AS total_products,
                 (SELECT COUNT(*) FROM stores) AS total_stores,
-                (SELECT COUNT(*) FROM users WHERE role = 'sales' AND status = 'active') AS active_sales
+                (SELECT COUNT(*) FROM users WHERE role = 'sales' AND status = 'active') AS active_sales,
+                (SELECT COUNT(*) FROM order_returns WHERE status = 'pending') AS pending_returns,
+                (SELECT COUNT(*) FROM order_returns WHERE status = 'approved') AS approved_returns_count
         ");
 
         $stats = [
+            'gross_omzet' => $grossOmzet,
+            'approved_returns_total' => $approvedReturnsTotal,
+            'approved_returns_count' => (int) ($meta->approved_returns_count ?? 0),
+            'pending_returns' => (int) ($meta->pending_returns ?? 0),
             'total_omzet' => $totalOmzet,
             'today_orders' => $todayOrdersCount,
             'total_orders' => $activeOrders->count(),
@@ -71,33 +83,5 @@ class DashboardController extends Controller
         $urgentOverdue = $overdueOrders->take(6);
 
         return view('admin.dashboard', compact('stats', 'recentOrders', 'urgentOverdue'));
-    }
-
-    private function isOrderOverdue(Order $order): bool
-    {
-        $payment = $order->payment;
-        if (!$payment || $payment->payment_status === 'paid') {
-            return false;
-        }
-        if ($payment->payment_status === 'overdue') {
-            return true;
-        }
-        return $payment->payment_method === 'tempo'
-            && $payment->due_date
-            && now()->startOfDay()->greaterThan($payment->due_date);
-    }
-
-    private function remainingAmount(Order $order): float
-    {
-        $payment = $order->payment;
-        $total = (float) $order->total_amount;
-        if (!$payment) {
-            return $total;
-        }
-        if ($payment->payment_status === 'paid') {
-            return 0.0;
-        }
-        $paid = min($total, max(0.0, (float) ($payment->paid_amount ?? 0)));
-        return max(0.0, $total - $paid);
     }
 }

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
+use App\Http\Controllers\Admin\OrderReturnController as AdminOrderReturnController;
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\StoreController as AdminStoreController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
@@ -39,6 +40,12 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])->name('orders.status');
         Route::post('/orders/{order}/items/{item}/discount', [AdminOrderController::class, 'applyDiscount'])->name('orders.discount');
         Route::post('/orders/{order}/payments/record', [AdminOrderController::class, 'recordPayment'])->name('orders.record-payment');
+
+        // 3b. Persetujuan Retur Kiriman & Tagihan (diajukan oleh Sales via mobile)
+        Route::get('/returns', [AdminOrderReturnController::class, 'index'])->name('returns.index');
+        Route::get('/returns/{orderReturn}', [AdminOrderReturnController::class, 'show'])->name('returns.show');
+        Route::post('/returns/{orderReturn}/approve', [AdminOrderReturnController::class, 'approve'])->name('returns.approve');
+        Route::post('/returns/{orderReturn}/reject', [AdminOrderReturnController::class, 'reject'])->name('returns.reject');
 
         // 4. Data Toko & Teritori
         Route::get('/stores', [AdminStoreController::class, 'index'])->name('stores.index');

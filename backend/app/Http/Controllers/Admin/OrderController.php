@@ -17,7 +17,7 @@ class OrderController extends Controller
         $filter = (string) $request->query('filter', 'all');
         $salesId = $request->query('sales_id');
 
-        $query = Order::with(['store', 'user', 'payment', 'items'])->latest();
+        $query = Order::with(['store', 'user', 'payment', 'items', 'returns'])->latest();
 
         if (!empty($salesId)) {
             $query->where('user_id', (int) $salesId);
@@ -77,26 +77,26 @@ class OrderController extends Controller
 
     public function show(Order $order)
     {
-        $order->load(['store', 'user', 'payment', 'items.product']);
+        $order->load(['store', 'user', 'payment', 'items.product', 'returns.items.product', 'returns.user', 'returns.approver']);
 
-        $payment = $order->payment;
-        $total = (float) $order->total_amount;
-        $paid = 0.0;
-        $remaining = $total;
-        $isOverdue = false;
+        $approvedDeduction = $order->approvedReturnDeduction();
+        $approvedReturnTotal = $order->approvedReturnTotal();
+        $netTotal = $order->netAmount();
+        $paid = $order->effectivePaidAmount();
+        $remaining = $order->remainingAmount();
+        $isOverdue = $order->isOverdue();
+        $pendingReturnsCount = $order->pendingReturnCount();
 
-        if ($payment) {
-            $paid = $payment->payment_status === 'paid'
-                ? $total
-                : min($total, max(0.0, (float) ($payment->paid_amount ?? 0)));
-            $remaining = max(0.0, $total - $paid);
-            $isOverdue = $payment->payment_status !== 'paid' && (
-                $payment->payment_status === 'overdue'
-                || ($payment->payment_method === 'tempo' && $payment->due_date && now()->startOfDay()->greaterThan($payment->due_date))
-            );
-        }
-
-        return view('admin.orders.show', compact('order', 'paid', 'remaining', 'isOverdue'));
+        return view('admin.orders.show', compact(
+            'order',
+            'approvedDeduction',
+            'approvedReturnTotal',
+            'netTotal',
+            'paid',
+            'remaining',
+            'isOverdue',
+            'pendingReturnsCount'
+        ));
     }
 
     public function updateStatus(Request $request, Order $order)
@@ -112,6 +112,10 @@ class OrderController extends Controller
             && ($order->payment->payment_status === 'paid' || (float) ($order->payment->paid_amount ?? 0) > 0)
         ) {
             return back()->with('error', 'Pesanan yang sudah dibayar atau dicicil tidak dapat dibatalkan.');
+        }
+
+        if ($validated['order_status'] === 'cancelled' && $order->hasActiveReturns()) {
+            return back()->with('error', 'Pesanan yang memiliki pengajuan atau riwayat retur tidak dapat dibatalkan.');
         }
 
         $order->update(['order_status' => $validated['order_status']]);
@@ -151,13 +155,15 @@ class OrderController extends Controller
 
             $newGrandTotal = (float) $order->items()->sum('subtotal');
             $order->update(['total_amount' => $newGrandTotal]);
+            $order->unsetRelation('returns');
+            $newNetTotal = $order->netAmount();
 
             $payment = $order->payment;
             if ($payment) {
                 $paid = (float) ($payment->paid_amount ?? 0);
-                if ($payment->payment_status === 'paid' || $paid >= $newGrandTotal) {
+                if ($payment->payment_status === 'paid' || $paid >= $newNetTotal) {
                     $payment->update([
-                        'paid_amount' => $newGrandTotal,
+                        'paid_amount' => $newNetTotal,
                         'payment_status' => 'paid',
                     ]);
                 }
@@ -184,9 +190,7 @@ class OrderController extends Controller
             return back()->with('error', 'Tagihan pesanan ini sudah lunas.');
         }
 
-        $total = (float) $order->total_amount;
-        $alreadyPaid = min($total, max(0.0, (float) ($payment->paid_amount ?? 0)));
-        $currentRemaining = max(0.0, $total - $alreadyPaid);
+        $currentRemaining = $order->remainingAmount();
 
         $rawAmount = preg_replace('/[^0-9]/', '', (string) $request->input('paid_amount', ''));
         $request->merge(['paid_amount' => $rawAmount === '' ? $currentRemaining : (float) $rawAmount]);
@@ -213,20 +217,21 @@ class OrderController extends Controller
                 return 'Tagihan pesanan ini sudah lunas.';
             }
 
-            $total = (float) $lockedOrder->total_amount;
-            $alreadyPaid = min($total, max(0.0, (float) ($payment->paid_amount ?? 0)));
-            $currentRemaining = max(0.0, $total - $alreadyPaid);
+            $lockedOrder->setRelation('payment', $payment);
+            $netTotal = $lockedOrder->netAmount();
+            $alreadyPaid = $lockedOrder->effectivePaidAmount();
+            $currentRemaining = $lockedOrder->remainingAmount();
 
             if ($payNow > $currentRemaining + 0.01) {
                 return 'Nominal melebihi sisa tagihan (Rp ' . number_format($currentRemaining, 0, ',', '.') . ').';
             }
 
-            $newPaid = min($total, $alreadyPaid + $payNow);
-            $newRemaining = max(0.0, $total - $newPaid);
+            $newPaid = min($netTotal, $alreadyPaid + $payNow);
+            $newRemaining = max(0.0, $netTotal - $newPaid);
             $isFullyPaid = $newRemaining <= 0.01;
 
             $payment->update([
-                'paid_amount' => $isFullyPaid ? $total : $newPaid,
+                'paid_amount' => $isFullyPaid ? $netTotal : $newPaid,
                 'payment_status' => $isFullyPaid ? 'paid' : $payment->payment_status,
             ]);
 

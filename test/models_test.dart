@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m21_sales_app/data/models/order_model.dart';
+import 'package:m21_sales_app/data/models/order_return_model.dart';
 import 'package:m21_sales_app/data/models/payment_model.dart';
 import 'package:m21_sales_app/data/models/store_model.dart';
 import 'package:m21_sales_app/data/models/user_model.dart';
@@ -96,6 +97,94 @@ void main() {
       );
       expect(store.id, 6);
       expect(store.isMyStore, isTrue);
+    });
+
+    test('OrderModel netAmount & remainingAmount account for approved return deduction', () {
+      final order = OrderModel.fromJson({
+        'id': 12,
+        'order_number': 'M21-20261228-RET01',
+        'user_id': 2,
+        'store_id': 1,
+        'total_amount': 500000,
+        'approved_return_amount': 200000,
+        'approved_return_deduction': 200000,
+        'net_amount': 300000,
+        'pending_return_count': 1,
+        'order_status': 'approved',
+        'payment': {
+          'id': 20,
+          'order_id': 12,
+          'payment_method': 'tempo',
+          'payment_status': 'pending',
+          'paid_amount': 100000,
+          'remaining_amount': 200000,
+        },
+        'items': [
+          {
+            'id': 101,
+            'product_id': 1,
+            'product_name': 'Wafer M21',
+            'unit': 'pack',
+            'quantity': 5,
+            'returned_quantity': 2,
+            'returnable_quantity': 3,
+            'unit_price': 100000,
+            'subtotal': 500000,
+          },
+        ],
+      });
+
+      expect(order.hasReturnDeduction, isTrue);
+      expect(order.netAmount, 300000);
+      expect(order.paidAmount, 100000);
+      expect(order.remainingAmount, 200000);
+      expect(order.pendingReturnCount, 1);
+      expect(order.items.first.returnedQuantity, 2);
+      expect(order.items.first.returnableQuantity, 3);
+      expect(order.items.first.netUnitPrice, 100000);
+    });
+
+    test('OrderReturnModel deserializes return header and items cleanly', () {
+      final ret = OrderReturnModel.fromJson({
+        'id': 5,
+        'return_number': 'RET-20261228-ABC12',
+        'order_id': 12,
+        'order_number': 'M21-20261228-RET01',
+        'store_id': 1,
+        'store_name': 'Toko Makmur',
+        'user_id': 2,
+        'submitted_by': 'Budi Sales',
+        'return_type': 'delivery',
+        'return_type_label': 'Retur Kiriman',
+        'resolution': 'deduct_bill',
+        'resolution_label': 'Potong Tagihan',
+        'status': 'approved',
+        'status_label': 'Disetujui',
+        'total_return_amount': 200000,
+        'reason': 'Kemasan bocor',
+        'admin_note': 'Diterima gudang',
+        'created_at': '2026-12-28T08:00:00Z',
+        'items': [
+          {
+            'id': 1,
+            'order_item_id': 101,
+            'product_id': 1,
+            'product_name': 'Wafer M21',
+            'unit': 'pack',
+            'quantity': 2,
+            'unit_price': 100000,
+            'item_condition': 'damaged',
+            'condition_label': 'Rusak / Kemasan Bocor',
+            'subtotal': 200000,
+          },
+        ],
+      });
+
+      expect(ret.isApproved, isTrue);
+      expect(ret.isDelivery, isTrue);
+      expect(ret.totalReturnAmount, 200000);
+      expect(ret.items, hasLength(1));
+      expect(ret.items.first.conditionLabel, 'Rusak / Kemasan Bocor');
     });
   });
 }

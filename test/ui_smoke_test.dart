@@ -14,6 +14,7 @@ import 'package:m21_sales_app/core/network/api_client.dart';
 import 'package:m21_sales_app/core/storage/token_storage.dart';
 import 'package:m21_sales_app/core/theme/app_theme.dart';
 import 'package:m21_sales_app/core/utils/formatters.dart';
+import 'package:m21_sales_app/data/models/order_model.dart';
 import 'package:m21_sales_app/data/models/store_model.dart';
 import 'package:m21_sales_app/providers/auth_provider.dart';
 import 'package:m21_sales_app/providers/order_provider.dart';
@@ -25,7 +26,9 @@ import 'package:m21_sales_app/ui/screens/home/admin_home_screen.dart';
 import 'package:m21_sales_app/ui/screens/home/sales_home_screen.dart';
 import 'package:m21_sales_app/ui/screens/orders/collections_screen.dart';
 import 'package:m21_sales_app/ui/screens/orders/create_order_screen.dart';
+import 'package:m21_sales_app/ui/screens/orders/create_return_screen.dart';
 import 'package:m21_sales_app/ui/screens/orders/order_list_screen.dart';
+import 'package:m21_sales_app/ui/screens/orders/return_list_screen.dart';
 import 'package:m21_sales_app/ui/screens/stores/add_store_screen.dart';
 import 'package:m21_sales_app/ui/screens/stores/map_location_picker_screen.dart';
 import 'package:m21_sales_app/ui/screens/stores/store_list_screen.dart';
@@ -42,14 +45,57 @@ class _MockApiAdapter implements HttpClientAdapter {
   _MockApiAdapter({
     List<Map<String, dynamic>>? initialOrders,
     List<Map<String, dynamic>>? initialProducts,
+    List<Map<String, dynamic>>? initialReturns,
   })  : _orders = (initialOrders ?? _defaultOrders())
             .map((o) => jsonDecode(jsonEncode(o)) as Map<String, dynamic>)
             .toList(),
-        _products = initialProducts;
+        _products = initialProducts,
+        _returns = (initialReturns ?? _defaultReturns())
+            .map((r) => jsonDecode(jsonEncode(r)) as Map<String, dynamic>)
+            .toList();
 
   final List<Map<String, dynamic>> _orders;
   final List<Map<String, dynamic>>? _products;
+  final List<Map<String, dynamic>> _returns;
   static String? lastSubmittedPaymentMethod;
+  static Map<String, dynamic>? lastSubmittedReturn;
+
+  static List<Map<String, dynamic>> _defaultReturns() => [
+        {
+          'id': 1,
+          'return_number': 'RET-20261228-DEMO1',
+          'order_id': 1,
+          'order_number': 'M21-20261214-TEST1',
+          'store_id': 1,
+          'store_name': 'Toko Sembako Berkah Malioboro',
+          'user_id': 2,
+          'submitted_by': 'Budi Pratama',
+          'return_type': 'delivery',
+          'return_type_label': 'Retur Kiriman',
+          'resolution': 'deduct_bill',
+          'resolution_label': 'Potong Tagihan',
+          'status': 'pending',
+          'status_label': 'Menunggu',
+          'total_return_amount': 140000,
+          'reason': 'Kemasan bocor saat pengiriman',
+          'notes': '1 pack sobek di pojok',
+          'created_at': '2026-12-28T07:00:00Z',
+          'items': [
+            {
+              'id': 1,
+              'order_item_id': 1,
+              'product_id': 1,
+              'product_name': 'Kopi M21 Signature Blend',
+              'unit': 'pack',
+              'quantity': 1,
+              'unit_price': 140000,
+              'item_condition': 'damaged',
+              'condition_label': 'Rusak / Kemasan Bocor',
+              'subtotal': 140000,
+            },
+          ],
+        },
+      ];
 
   static List<Map<String, dynamic>> _defaultOrders() => [
         {
@@ -220,6 +266,45 @@ class _MockApiAdapter implements HttpClientAdapter {
       );
     } else if (options.path.endsWith('/orders')) {
       body = {'data': _orders};
+    } else if (options.path.endsWith('/returns') && options.method.toUpperCase() == 'POST') {
+      if (options.data is Map) {
+        lastSubmittedReturn = Map<String, dynamic>.from(options.data as Map);
+      }
+      final newReturn = {
+        'id': 77,
+        'return_number': 'RET-20261228-NEW77',
+        'order_id': lastSubmittedReturn?['order_id'] ?? 1,
+        'order_number': 'M21-20261214-TEST1',
+        'store_id': 1,
+        'store_name': 'Toko Sembako Berkah Malioboro',
+        'user_id': 2,
+        'submitted_by': 'Budi Pratama',
+        'return_type': lastSubmittedReturn?['return_type'] ?? 'delivery',
+        'return_type_label': (lastSubmittedReturn?['return_type'] == 'billing')
+            ? 'Retur Tagihan'
+            : 'Retur Kiriman',
+        'resolution': lastSubmittedReturn?['resolution'] ?? 'deduct_bill',
+        'resolution_label': 'Potong Tagihan',
+        'status': 'pending',
+        'status_label': 'Menunggu',
+        'total_return_amount': lastSubmittedReturn?['adjustment_amount'] ?? 520000,
+        'reason': lastSubmittedReturn?['reason'] ?? 'Barang rusak',
+        'created_at': '2026-12-28T08:00:00Z',
+        'items': [],
+      };
+      _returns.insert(0, newReturn);
+      return ResponseBody.fromString(
+        jsonEncode({
+          'message': 'Pengajuan retur #RET-20261228-NEW77 berhasil dikirim.',
+          'data': newReturn,
+        }),
+        201,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    } else if (options.path.endsWith('/returns')) {
+      body = {'data': _returns};
     }
 
     return ResponseBody.fromString(
@@ -1540,5 +1625,103 @@ void main() {
 
     await TokenStorage.deleteToken();
     expect(await TokenStorage.readToken(), isNull);
+  });
+
+  testWidgets('ReturnListScreen & CreateReturnScreen render cleanly at 360px and 200% text scale and submit return', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    // 1. ReturnListScreen renders cleanly at 200% font scale
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        const ReturnListScreen(),
+        size: const Size(360, 800),
+        textScale: 2.0,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Riwayat Retur'), findsOneWidget);
+    expect(find.text('#RET-20261228-DEMO1'), findsOneWidget);
+    expect(find.text('Retur Kiriman'), findsOneWidget);
+
+    // 2. CreateReturnScreen submits Retur Kiriman smoothly
+    final sampleOrder = OrderModel.fromJson(_MockApiAdapter._defaultOrders().first);
+    _MockApiAdapter.lastSubmittedReturn = null;
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        CreateReturnScreen(order: sampleOrder, initialReturnType: 'delivery'),
+        size: const Size(360, 800),
+        textScale: 1.0,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ajukan Retur'), findsWidgets);
+
+    // Scroll ke tombol + stepper lalu naikkan qty retur item pertama menjadi 1
+    await tester.scrollUntilVisible(
+      find.byIcon(Icons.add_rounded).first,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Kopi M21 Signature Blend'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.add_rounded).first);
+    await tester.pumpAndSettle();
+
+    // Scroll ke alasan preset lalu pilih
+    final reasonChip = find.text('Barang rusak / kemasan bocor saat pengiriman');
+    await tester.scrollUntilVisible(
+      reasonChip,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(reasonChip);
+    await tester.pumpAndSettle();
+
+    // Klik Ajukan Retur -> konfirmasi dialog -> kirim
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Ajukan Retur'));
+    await tester.pumpAndSettle();
+    expect(find.text('Konfirmasi Pengajuan Retur'), findsOneWidget);
+
+    await tester.tap(find.text('Kirim Pengajuan'));
+    await tester.pumpAndSettle();
+
+    expect(_MockApiAdapter.lastSubmittedReturn, isNotNull);
+    expect(_MockApiAdapter.lastSubmittedReturn!['return_type'], 'delivery');
+    expect(_MockApiAdapter.lastSubmittedReturn!['resolution'], 'deduct_bill');
+    expect(_MockApiAdapter.lastSubmittedReturn!['order_id'], 1);
+
+    // 3. Paid order exposes Tukar Barang, Refund Tunai & Refund Transfer (no Potong Tagihan)
+    final paidOrder = OrderModel.fromJson({
+      ..._MockApiAdapter._defaultOrders().first,
+      'payment': {
+        'id': 1,
+        'order_id': 1,
+        'payment_method': 'cash',
+        'payment_status': 'paid',
+        'paid_amount': 520000,
+        'remaining_amount': 0,
+        'is_overdue': false,
+      },
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        CreateReturnScreen(order: paidOrder, initialReturnType: 'delivery'),
+        size: const Size(360, 800),
+        textScale: 1.0,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Tukar Barang'), findsOneWidget);
+    expect(find.text('Refund Tunai'), findsOneWidget);
+    expect(find.text('Refund Transfer'), findsOneWidget);
+    expect(find.text('Potong Tagihan'), findsNothing);
   });
 }

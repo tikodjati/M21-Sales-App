@@ -77,11 +77,14 @@
               @php
                 $p = $order->payment;
                 $isPaid = $p && $p->payment_status === 'paid';
-                $paidAmt = $p ? ($isPaid ? (float)$order->total_amount : min((float)$order->total_amount, max(0.0, (float)($p->paid_amount ?? 0)))) : 0.0;
-                $remAmt = max(0.0, (float)$order->total_amount - $paidAmt);
-                $isOverdue = $p && !$isPaid && ($p->payment_status === 'overdue' || ($p->payment_method === 'tempo' && $p->due_date && now()->startOfDay()->greaterThan($p->due_date)));
-                $isPartial = !$isPaid && $paidAmt > 0 && $remAmt > 0;
+                $deductionAmt = $order->approvedReturnDeduction();
+                $netAmt = $order->netAmount();
+                $paidAmt = $order->effectivePaidAmount();
+                $remAmt = $order->remainingAmount();
+                $isOverdue = $order->isOverdue();
+                $isPartial = !$isPaid && $paidAmt > 0 && $remAmt > 0.01;
                 $hasDiscReq = $order->items->contains('is_discount_requested', true);
+                $pendingRetCount = $order->pendingReturnCount();
                 $statusLabels = [
                   'approved' => 'Disetujui',
                   'processing' => 'Diproses',
@@ -93,8 +96,15 @@
                 <td>
                   <div class="fw-600" style="color:var(--text-primary);">#{{ $order->order_number }}</div>
                   <div class="text-muted tabular" style="font-size:12px;">{{ $order->created_at->format('d M Y, H:i') }}</div>
-                  @if ($hasDiscReq)
-                    <span class="badge badge-warning" style="margin-top:4px;">Minta Diskon</span>
+                  @if ($hasDiscReq || $pendingRetCount > 0)
+                    <div class="prod-meta-row">
+                      @if ($hasDiscReq)
+                        <span class="badge badge-warning">Minta Diskon</span>
+                      @endif
+                      @if ($pendingRetCount > 0)
+                        <span class="badge badge-danger">{{ $pendingRetCount }} Retur Menunggu</span>
+                      @endif
+                    </div>
                   @endif
                 </td>
                 <td>
@@ -108,9 +118,14 @@
                   @endif
                 </td>
                 <td class="text-right tabular">
-                  <div class="fw-600" style="color:var(--text-primary);">Rp {{ number_format($order->total_amount, 0, ',', '.') }}</div>
+                  <div class="fw-600" style="color:var(--text-primary);">Rp {{ number_format($netAmt, 0, ',', '.') }}</div>
+                  @if ($deductionAmt > 0)
+                    <div style="font-size:11.5px; color:var(--status-warning-text); font-weight:500;">
+                      Retur -Rp {{ number_format($deductionAmt, 0, ',', '.') }}
+                    </div>
+                  @endif
                   @if ($isPartial)
-                    <div style="font-size:11.5px; color:var(--status-warning-text); font-weight:600;">
+                    <div style="font-size:11.5px; color:var(--status-danger-text); font-weight:600;">
                       Sisa Rp {{ number_format($remAmt, 0, ',', '.') }}
                     </div>
                   @endif
