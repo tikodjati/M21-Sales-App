@@ -253,15 +253,9 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
     final statusLabel = isPaid
         ? 'LUNAS'
         : (isOverdue ? 'OVERDUE' : 'TEMPO AKTIF');
-    final statusIcon = isPaid
-        ? Icons.check_circle_outline
-        : (isOverdue ? Icons.warning_amber_rounded : Icons.schedule);
     final statusFg = isPaid
         ? AppColors.success
         : (isOverdue ? AppColors.danger : AppColors.accent);
-    final statusBg = isPaid
-        ? AppColors.successSurface
-        : (isOverdue ? AppColors.dangerSurface : AppColors.accentSurface);
 
     final delayText = (isOverdue && (payment?.overdueDays ?? 0) > 0)
         ? 'Terlambat ${payment!.overdueDays} hari'
@@ -293,11 +287,9 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                     color: AppColors.textPrimary,
                   ),
                 ),
-                StatusTag(
+                StatusDotLabel(
                   label: statusLabel,
-                  icon: statusIcon,
-                  foreground: statusFg,
-                  background: statusBg,
+                  color: statusFg,
                 ),
               ],
             ),
@@ -631,7 +623,6 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
             child: RefreshIndicator(
               onRefresh: () => orderProvider.fetchOrders(),
               child: CustomScrollView(
-                cacheExtent: 600,
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   SliverPadding(

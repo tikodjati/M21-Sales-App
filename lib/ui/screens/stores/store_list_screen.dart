@@ -181,138 +181,75 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
     final hasOverdue = overdueOrders.isNotEmpty;
     final hasTempo = activeTempoOrders.isNotEmpty;
 
-    final Color billBg = hasOverdue
-        ? AppColors.dangerSurface
-        : hasTempo
-            ? AppColors.warningSurface
-            : AppColors.successSurface;
-    final Color billFg = hasOverdue
-        ? AppColors.danger
-        : hasTempo
-            ? AppColors.warning
-            : AppColors.success;
-    final IconData billIcon = hasOverdue
-        ? Icons.warning_amber_rounded
-        : hasTempo
-            ? Icons.schedule_rounded
-            : Icons.verified_outlined;
+    // Jika tidak ada tagihan berjalan, tidak perlu menambah kotak ringkasan yang tidak berguna
+    if (!hasOverdue && !hasTempo) {
+      return const SizedBox.shrink();
+    }
+
+    final Color billBg = hasOverdue ? AppColors.dangerSurface : AppColors.warningSurface;
+    final Color billFg = hasOverdue ? AppColors.danger : AppColors.warning;
+    final IconData billIcon = hasOverdue ? Icons.warning_amber_rounded : Icons.schedule_rounded;
     final String billTitle = hasOverdue
         ? '${overdueOrders.length} Overdue'
-        : hasTempo
-            ? '${activeTempoOrders.length} Tempo Aktif'
-            : 'Semua Lunas';
-    final String billSubtitle = hasOverdue
-        ? CurrencyFormatter.format(overdueTotal)
-        : hasTempo
-            ? CurrencyFormatter.format(activeTempoTotal)
-            : 'Tidak ada tunggakan';
+        : '${activeTempoOrders.length} Tempo Aktif';
+    final String billAmount = CurrencyFormatter.format(hasOverdue ? overdueTotal : activeTempoTotal);
     final VoidCallback? onBillTap = widget.onOpenCollections == null
         ? null
         : () => widget.onOpenCollections!(
-              statusFilter: hasOverdue ? 'overdue' : (hasTempo ? 'upcoming' : 'paid'),
+              statusFilter: hasOverdue ? 'overdue' : 'upcoming',
             );
 
-    final storeTile = SculptedCard(
-      radius: 10,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Toko Binaan',
-            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: AppColors.textMuted),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '$myStoreCount Toko',
-            style: TextStyle(
-              fontFamily: AppTheme.displayFontFamily,
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-              fontFeatures: AppTheme.tabularFigures,
-            ),
-          ),
-        ],
-      ),
-    );
-
-    final billTile = SculptedCard(
-      radius: 10,
-      color: billBg,
-      borderColor: billFg.withValues(alpha: 0.25),
-      child: InkWell(
-        onTap: onBillTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(billIcon, size: 13.5, color: billFg),
-                        const SizedBox(width: 5),
-                        Flexible(
-                          child: Text(
-                            billTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: billFg,
-                            ),
-                          ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: billBg,
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onBillTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Row(
+              children: [
+                Icon(billIcon, size: 17, color: billFg),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 2,
+                    children: [
+                      Text(
+                        billTitle,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: billFg,
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      billSubtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AppTheme.displayFontFamily,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: billFg,
-                        fontFeatures: AppTheme.tabularFigures,
                       ),
-                    ),
-                  ],
+                      Text(
+                        billAmount,
+                        style: TextStyle(
+                          fontFamily: AppTheme.displayFontFamily,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: billFg,
+                          fontFeatures: AppTheme.tabularFigures,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              if (onBillTap != null)
-                Icon(Icons.chevron_right_rounded, size: 18, color: billFg),
-            ],
+                if (onBillTap != null) ...[
+                  const SizedBox(width: 6),
+                  Icon(Icons.chevron_right_rounded, size: 18, color: billFg),
+                ],
+              ],
+            ),
           ),
         ),
       ),
-    );
-
-    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    if (textScale >= 1.5) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          storeTile,
-          const SizedBox(height: 10),
-          billTile,
-        ],
-      );
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: storeTile),
-        const SizedBox(width: 10),
-        Expanded(child: billTile),
-      ],
     );
   }
 
@@ -322,7 +259,6 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
     final isOverdue = debt.hasOverdue;
     final fgColor = isOverdue ? AppColors.danger : AppColors.warning;
     final bgColor = isOverdue ? AppColors.dangerSurface : AppColors.warningSurface;
-    final borderColor = fgColor.withValues(alpha: 0.25);
 
     final label = isOverdue
         ? (debt.hasActiveTempo
@@ -337,14 +273,14 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
     final canJumpToCollections = widget.onOpenCollections != null;
 
     final content = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Icon(
-            isOverdue ? Icons.warning_amber_rounded : Icons.schedule_rounded,
-            size: 16,
-            color: fgColor,
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(color: fgColor, shape: BoxShape.circle),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -357,8 +293,8 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                 Text(
                   label,
                   style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                     color: fgColor,
                   ),
                 ),
@@ -366,7 +302,7 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                   amountLabel,
                   style: TextStyle(
                     fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: fgColor,
                     fontFeatures: AppTheme.tabularFigures,
                   ),
@@ -376,7 +312,7 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
           ),
           if (canJumpToCollections) ...[
             const SizedBox(width: 4),
-            Icon(Icons.chevron_right_rounded, size: 17, color: fgColor),
+            Icon(Icons.chevron_right_rounded, size: 16, color: fgColor),
           ],
         ],
       ),
@@ -386,10 +322,7 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
       padding: const EdgeInsets.only(top: 10),
       child: Material(
         color: bgColor,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: borderColor),
-        ),
+        borderRadius: BorderRadius.circular(8),
         clipBehavior: Clip.antiAlias,
         child: canJumpToCollections
             ? InkWell(
@@ -481,13 +414,12 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
           if (!isCheckedIn)
             SizedBox(
               width: double.infinity,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primarySurface,
-                  foregroundColor: AppColors.primary,
-                  elevation: 0,
-                  minimumSize: const Size(48, 44),
-                  side: BorderSide(color: AppColors.primary.withValues(alpha: 0.2)),
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: AppColors.inputFill,
+                  foregroundColor: AppColors.textPrimary,
+                  minimumSize: const Size(48, 42),
+                  side: BorderSide(color: AppColors.border),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),
@@ -498,7 +430,7 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
                       )
-                    : const Icon(Icons.gps_fixed, size: 17),
+                    : Icon(Icons.gps_fixed, size: 16, color: AppColors.primary),
                 label: const Text('Check-in Kunjungan'),
                 onPressed: isCheckingInThisStore
                     ? null
@@ -662,7 +594,6 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
     return RefreshIndicator(
       onRefresh: _refreshStores,
       child: CustomScrollView(
-        cacheExtent: 600,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverPadding(
@@ -678,7 +609,6 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                       myStoreCount: allMyStores.length,
                       orderProvider: orderProvider,
                     ),
-                    const SizedBox(height: 10),
                     TactileSearchField(
                       controller: _searchController,
                       hintText: 'Cari toko atau alamat...',
@@ -850,17 +780,14 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
 
     return Scaffold(
       floatingActionButton: showFab
-          ? FloatingActionButton.extended(
+          ? FloatingActionButton(
               heroTag: 'add_store_fab',
+              tooltip: 'Tambah Toko Baru',
               backgroundColor: AppColors.primaryButton,
               foregroundColor: Colors.white,
               elevation: 2,
               onPressed: _openAddStore,
-              icon: const Icon(Icons.add_business_rounded, size: 20),
-              label: const Text(
-                'Toko Baru',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
+              child: const Icon(Icons.add_business_rounded, size: 22),
             )
           : null,
       body: Column(

@@ -128,40 +128,26 @@ class _OrderListScreenState extends State<OrderListScreen> {
     final hasReceivedPayment = isPaid || order.paidAmount > 0;
 
     final String headerBadgeLabel;
-    final IconData headerBadgeIcon;
     final Color headerBadgeFg;
-    final Color headerBadgeBg;
 
     if (order.isCancelled) {
       headerBadgeLabel = 'DIBATALKAN';
-      headerBadgeIcon = Icons.cancel_outlined;
       headerBadgeFg = AppColors.danger;
-      headerBadgeBg = AppColors.dangerSurface;
     } else if (isOverdue) {
       headerBadgeLabel = 'OVERDUE';
-      headerBadgeIcon = Icons.warning_amber_rounded;
       headerBadgeFg = AppColors.danger;
-      headerBadgeBg = AppColors.dangerSurface;
     } else if (order.isPartiallyPaid) {
       headerBadgeLabel = 'CICILAN';
-      headerBadgeIcon = Icons.payments_outlined;
       headerBadgeFg = AppColors.warning;
-      headerBadgeBg = AppColors.warningSurface;
     } else if (isPaid) {
       headerBadgeLabel = 'LUNAS';
-      headerBadgeIcon = Icons.check_circle_outline;
       headerBadgeFg = AppColors.success;
-      headerBadgeBg = AppColors.successSurface;
     } else if (payment?.paymentMethod.toLowerCase() == 'tempo') {
       headerBadgeLabel = 'BELUM LUNAS';
-      headerBadgeIcon = Icons.schedule_rounded;
       headerBadgeFg = AppColors.warning;
-      headerBadgeBg = AppColors.warningSurface;
     } else {
       headerBadgeLabel = 'DIPROSES';
-      headerBadgeIcon = Icons.verified_outlined;
       headerBadgeFg = AppColors.primary;
-      headerBadgeBg = AppColors.primarySurface;
     }
 
     final paymentStatusText = _paymentStatusLabel(order);
@@ -195,11 +181,9 @@ class _OrderListScreenState extends State<OrderListScreen> {
                 color: AppColors.textPrimary,
               ),
             ),
-            StatusTag(
+            StatusDotLabel(
               label: headerBadgeLabel,
-              icon: headerBadgeIcon,
-              foreground: headerBadgeFg,
-              background: headerBadgeBg,
+              color: headerBadgeFg,
             ),
           ],
         ),
@@ -521,7 +505,6 @@ class _OrderListScreenState extends State<OrderListScreen> {
                           ]);
                         },
                         child: CustomScrollView(
-                          cacheExtent: 600,
                           physics: const AlwaysScrollableScrollPhysics(),
                           slivers: [
                             if (allOrders.isNotEmpty)

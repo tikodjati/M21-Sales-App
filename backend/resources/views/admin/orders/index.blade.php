@@ -6,7 +6,7 @@
   <div class="page-header">
     <div>
       <h1 class="page-title">Pesanan, Diskon &amp; Tagihan</h1>
-      <p class="page-subtitle">Pantau transaksi seluruh sales, setujui permintaan diskon, dan verifikasi pembayaran.</p>
+      <p class="page-subtitle">Pantau transaksi seluruh sales, evaluasi permintaan diskon, dan verifikasi pembayaran.</p>
     </div>
   </div>
 
@@ -35,7 +35,7 @@
     <label for="q-orders" class="sr-only">Cari nota atau toko</label>
     <input id="q-orders" type="search" name="q" value="{{ $search }}" class="input" style="max-width:280px;" placeholder="Cari nomor nota atau nama toko...">
     <label for="sales-filter" class="sr-only">Filter berdasarkan sales</label>
-    <select id="sales-filter" name="sales_id" class="select" style="max-width:220px;">
+    <select id="sales-filter" name="sales_id" class="select" style="max-width:220px;" data-auto-submit>
       <option value="">Semua Sales</option>
       @foreach ($salesUsers as $sales)
         <option value="{{ $sales->id }}" {{ (string)$salesId === (string)$sales->id ? 'selected' : '' }}>
@@ -63,10 +63,10 @@
         <table class="data-table">
           <thead>
             <tr>
-              <th scope="col">Nota &amp; Tanggal</th>
-              <th scope="col">Toko &amp; Sales</th>
+              <th scope="col">Toko &amp; Nota</th>
+              <th scope="col">Sales</th>
               <th scope="col">Metode</th>
-              <th scope="col" class="text-right">Total / Sisa</th>
+              <th scope="col" class="text-right">Tagihan / Sisa</th>
               <th scope="col">Pembayaran</th>
               <th scope="col">Proses</th>
               <th scope="col" class="text-right">Aksi</th>
@@ -85,6 +85,11 @@
                 $isPartial = !$isPaid && $paidAmt > 0 && $remAmt > 0.01;
                 $hasDiscReq = $order->items->contains('is_discount_requested', true);
                 $pendingRetCount = $order->pendingReturnCount();
+                $methodText = match ($p?->payment_method ?? 'cash') {
+                  'tempo' => 'Tempo',
+                  'transfer' => 'Transfer BRI',
+                  default => 'Cash',
+                };
                 $statusLabels = [
                   'approved' => 'Disetujui',
                   'processing' => 'Diproses',
@@ -94,27 +99,28 @@
               @endphp
               <tr>
                 <td>
-                  <div class="fw-600" style="color:var(--text-primary);">#{{ $order->order_number }}</div>
-                  <div class="text-muted tabular" style="font-size:12px;">{{ $order->created_at->format('d M Y, H:i') }}</div>
+                  <div class="fw-600" style="color:var(--text-primary);">{{ $order->store?->store_name ?? 'Toko' }}</div>
+                  <div class="meta-row">
+                    <span class="order-code">#{{ $order->order_number }}</span>
+                    <span class="meta-dot" aria-hidden="true">&middot;</span>
+                    <span class="tabular">{{ $order->created_at->format('d M Y, H:i') }}</span>
+                  </div>
                   @if ($hasDiscReq || $pendingRetCount > 0)
                     <div class="prod-meta-row">
-                      @if ($hasDiscReq)
-                        <span class="badge badge-warning">Minta Diskon</span>
-                      @endif
                       @if ($pendingRetCount > 0)
                         <span class="badge badge-danger">{{ $pendingRetCount }} Retur Menunggu</span>
+                      @endif
+                      @if ($hasDiscReq)
+                        <span class="badge badge-warning">Minta Diskon</span>
                       @endif
                     </div>
                   @endif
                 </td>
+                <td style="color:var(--text-body);">{{ $order->user?->name ?? 'Sales' }}</td>
                 <td>
-                  <div class="fw-600" style="color:var(--text-primary);">{{ $order->store?->store_name ?? 'Toko' }}</div>
-                  <div class="text-muted" style="font-size:12px;">{{ $order->user?->name ?? 'Sales' }}</div>
-                </td>
-                <td>
-                  <span class="badge">{{ strtoupper($p?->payment_method ?? 'cash') }}</span>
+                  <div class="method-label">{{ $methodText }}</div>
                   @if ($p?->due_date && !$isPaid)
-                    <div class="text-muted tabular" style="font-size:11.5px; margin-top:4px;">JT: {{ $p->due_date->format('d M Y') }}</div>
+                    <div class="text-muted tabular" style="font-size:11.5px; margin-top:2px;">JT {{ $p->due_date->format('d M Y') }}</div>
                   @endif
                 </td>
                 <td class="text-right tabular">
@@ -132,23 +138,21 @@
                 </td>
                 <td>
                   @if ($order->order_status === 'cancelled')
-                    <span class="badge badge-danger">Dibatalkan</span>
+                    <span class="status-inline danger"><span class="status-dot" aria-hidden="true"></span>Dibatalkan</span>
                   @elseif ($isOverdue)
-                    <span class="badge badge-danger">{{ $isPartial ? 'Overdue (Cicil)' : 'Overdue' }}</span>
+                    <span class="status-inline danger"><span class="status-dot" aria-hidden="true"></span>{{ $isPartial ? 'Overdue (Cicil)' : 'Overdue' }}</span>
                   @elseif ($isPartial)
-                    <span class="badge badge-warning">Cicilan</span>
+                    <span class="status-inline warning"><span class="status-dot" aria-hidden="true"></span>Cicilan</span>
                   @elseif ($isPaid)
-                    <span class="badge badge-success">Lunas</span>
+                    <span class="status-inline success"><span class="status-dot" aria-hidden="true"></span>Lunas</span>
                   @elseif (($p?->payment_method ?? '') === 'transfer')
-                    <span class="badge badge-primary">Cek Bukti</span>
+                    <span class="status-inline primary"><span class="status-dot" aria-hidden="true"></span>Cek Bukti</span>
                   @else
-                    <span class="badge badge-warning">Belum Lunas</span>
+                    <span class="status-inline warning"><span class="status-dot" aria-hidden="true"></span>Belum Lunas</span>
                   @endif
                 </td>
-                <td>
-                  <span class="badge {{ $order->order_status === 'cancelled' ? 'badge-danger' : ($order->order_status === 'completed' ? 'badge-success' : '') }}">
-                    {{ $statusLabels[$order->order_status] ?? ucfirst($order->order_status) }}
-                  </span>
+                <td style="color:var(--text-muted); font-size:12.5px; font-weight:500;">
+                  {{ $statusLabels[$order->order_status] ?? ucfirst($order->order_status) }}
                 </td>
                 <td class="text-right">
                   <a href="{{ route('admin.orders.show', $order) }}" class="btn btn-outline btn-sm">Kelola</a>

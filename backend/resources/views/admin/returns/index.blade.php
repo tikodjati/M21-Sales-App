@@ -6,39 +6,41 @@
   <div class="page-header">
     <div>
       <h1 class="page-title">Approval Retur Kiriman &amp; Tagihan</h1>
-      <p class="page-subtitle">Pengajuan retur dikirim oleh sales dari aplikasi mobile dan wajib mendapat persetujuan Admin terlebih dahulu.</p>
+      <p class="page-subtitle">Tinjau pengajuan retur dari sales sebelum memotong tagihan atau mencatat refund.</p>
     </div>
   </div>
 
-  <section class="kpi-grid" aria-label="Ringkasan retur">
-    <article class="kpi-card lead">
-      <div class="kpi-label">Total Nilai Retur Disetujui</div>
-      <div class="kpi-value tabular">Rp {{ number_format($summary['approved_total'], 0, ',', '.') }}</div>
-      <div class="kpi-meta tabular">{{ $summary['approved_count'] }} retur telah disetujui</div>
-    </article>
+  {{-- Compact Unified Summary Strip --}}
+  <section class="summary-strip" aria-label="Ringkasan retur">
+    <div class="summary-cell lead">
+      <div class="summary-label">Total Retur Disetujui</div>
+      <div class="summary-value tabular">Rp {{ number_format($summary['approved_total'], 0, ',', '.') }}</div>
+      <div class="summary-sub tabular">{{ $summary['approved_count'] }} retur telah diverifikasi</div>
+    </div>
 
-    <article class="kpi-card">
-      <div class="kpi-label">Menunggu Persetujuan</div>
-      <div class="kpi-value tabular {{ $summary['pending_count'] > 0 ? 'warning' : 'success' }}">
-        {{ $summary['pending_count'] }} Retur
+    <div class="summary-cell">
+      <div class="summary-label">Menunggu Approval</div>
+      <div class="summary-value tabular {{ $summary['pending_count'] > 0 ? 'warning' : 'success' }}">
+        {{ $summary['pending_count'] }} Pengajuan
       </div>
-      <div class="kpi-meta">Perlu tinjauan admin</div>
-    </article>
+      <div class="summary-sub">{{ $summary['pending_count'] > 0 ? 'Perlu keputusan admin' : 'Semua sudah diproses' }}</div>
+    </div>
 
-    <article class="kpi-card">
-      <div class="kpi-label">Potongan Tagihan / Refund</div>
-      <div class="kpi-value tabular">Rp {{ number_format($summary['deduct_bill_total'] + $summary['refund_total'], 0, ',', '.') }}</div>
-      <div class="kpi-meta-pills">
-        <span class="kpi-meta-pill">Potong: Rp {{ number_format($summary['deduct_bill_total'], 0, ',', '.') }}</span>
-        <span class="kpi-meta-pill">Refund: Rp {{ number_format($summary['refund_total'], 0, ',', '.') }}</span>
+    <div class="summary-cell">
+      <div class="summary-label">Potongan &amp; Refund</div>
+      <div class="summary-value tabular">Rp {{ number_format($summary['deduct_bill_total'] + $summary['refund_total'], 0, ',', '.') }}</div>
+      <div class="summary-sub tabular">
+        <span>Potong Rp {{ number_format($summary['deduct_bill_total'], 0, ',', '.') }}</span>
+        <span class="meta-dot" aria-hidden="true">&middot;</span>
+        <span>Refund Rp {{ number_format($summary['refund_total'], 0, ',', '.') }}</span>
       </div>
-    </article>
+    </div>
 
-    <article class="kpi-card">
-      <div class="kpi-label">Pengajuan Ditolak</div>
-      <div class="kpi-value tabular">{{ $summary['rejected_count'] }} Retur</div>
-      <div class="kpi-meta">Kuota barang otomatis dipulihkan</div>
-    </article>
+    <div class="summary-cell">
+      <div class="summary-label">Ditolak</div>
+      <div class="summary-value tabular">{{ $summary['rejected_count'] }} Retur</div>
+      <div class="summary-sub">Kuota retur otomatis dipulihkan</div>
+    </div>
   </section>
 
   <nav class="view-tabs" aria-label="Filter status retur">
@@ -97,16 +99,16 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
         </div>
         <h3>Belum ada pengajuan retur</h3>
-        <p>Pengajuan retur kiriman maupun retur tagihan dari sales di aplikasi mobile akan tampil di sini untuk persetujuan Admin.</p>
+        <p>Pengajuan retur kiriman maupun retur tagihan dari sales akan tampil di sini untuk persetujuan Admin.</p>
       </div>
     @else
       <div class="table-scroll" role="region" aria-label="Tabel data retur" tabindex="0">
         <table class="data-table">
           <thead>
             <tr>
-              <th scope="col">No. Retur &amp; Tanggal</th>
-              <th scope="col">Nota &amp; Toko</th>
-              <th scope="col">Jenis &amp; Penyelesaian</th>
+              <th scope="col">Toko &amp; No. Retur</th>
+              <th scope="col">Nota Terkait</th>
+              <th scope="col">Jenis &amp; Alasan</th>
               <th scope="col" class="text-right">Nilai Retur</th>
               <th scope="col">Status</th>
               <th scope="col" class="text-right">Aksi</th>
@@ -116,26 +118,27 @@
             @foreach ($returns as $ret)
               <tr>
                 <td>
-                  <div class="fw-600" style="color:var(--text-primary);">#{{ $ret->return_number }}</div>
-                  <div class="text-muted tabular" style="font-size:12px;">{{ $ret->created_at->format('d M Y, H:i') }}</div>
-                  <div class="text-muted" style="font-size:11.5px; margin-top:2px;">Oleh {{ $ret->user?->name ?? 'Sales' }}</div>
-                </td>
-                <td>
                   <div class="fw-600" style="color:var(--text-primary);">{{ $ret->store?->store_name ?? 'Toko' }}</div>
                   <div class="meta-row">
-                    <a href="{{ route('admin.orders.show', $ret->order_id) }}" class="meta-filter-link">#{{ $ret->order?->order_number ?? '-' }}</a>
+                    <span class="order-code">#{{ $ret->return_number }}</span>
                     <span class="meta-dot" aria-hidden="true">&middot;</span>
-                    <span>{{ $ret->items->count() > 0 ? $ret->items->sum('quantity') . ' satuan barang' : 'Penyesuaian nota' }}</span>
+                    <span class="tabular">{{ $ret->created_at->format('d M Y, H:i') }}</span>
                   </div>
                 </td>
                 <td>
-                  <div class="prod-meta-row" style="margin-top:0;">
-                    <span class="badge {{ $ret->return_type === 'delivery' ? 'badge-primary' : 'badge-warning' }}">
-                      {{ $ret->returnTypeLabel() }}
-                    </span>
-                    <span class="badge">{{ $ret->resolutionLabel() }}</span>
+                  <div>
+                    <a href="{{ route('admin.orders.show', $ret->order_id) }}" class="order-code" style="color:var(--accent-default);">#{{ $ret->order?->order_number ?? '-' }}</a>
                   </div>
-                  <div class="text-muted" style="font-size:12px; margin-top:4px; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                  <div class="text-muted" style="font-size:12px; margin-top:2px;">
+                    {{ $ret->user?->name ?? 'Sales' }} &middot; {{ $ret->items->count() > 0 ? $ret->items->sum('quantity') . ' satuan' : 'Koreksi nota' }}
+                  </div>
+                </td>
+                <td>
+                  <div class="fw-600" style="color:var(--text-primary); font-size:12.5px;">
+                    {{ $ret->returnTypeLabel() }}
+                    <span class="text-muted" style="font-weight:500;">&middot; {{ $ret->resolutionLabel() }}</span>
+                  </div>
+                  <div class="text-muted" style="font-size:12px; margin-top:2px; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
                     {{ $ret->reason }}
                   </div>
                 </td>
@@ -144,11 +147,11 @@
                 </td>
                 <td>
                   @if ($ret->status === 'approved')
-                    <span class="badge badge-success">Disetujui</span>
+                    <span class="status-inline success"><span class="status-dot" aria-hidden="true"></span>Disetujui</span>
                   @elseif ($ret->status === 'rejected')
-                    <span class="badge badge-danger">Ditolak</span>
+                    <span class="status-inline danger"><span class="status-dot" aria-hidden="true"></span>Ditolak</span>
                   @else
-                    <span class="badge badge-warning">Menunggu</span>
+                    <span class="status-inline warning"><span class="status-dot" aria-hidden="true"></span>Menunggu</span>
                   @endif
                 </td>
                 <td class="text-right">

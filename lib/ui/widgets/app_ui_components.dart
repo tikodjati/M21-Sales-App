@@ -268,8 +268,7 @@ class TactileSegmentedControl extends StatelessWidget {
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: AppColors.inputFill,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         children: [
@@ -278,17 +277,17 @@ class TactileSegmentedControl extends StatelessWidget {
               child: Material(
                 color: Colors.transparent,
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(8),
                   onTap: () => onChanged(i),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 140),
                     curve: Curves.easeOut,
-                    constraints: const BoxConstraints(minHeight: 44),
+                    constraints: const BoxConstraints(minHeight: 42),
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: selectedIndex == i ? AppColors.surface : Colors.transparent,
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(8),
                       border: selectedIndex == i
                           ? Border.all(color: AppColors.border)
                           : null,
@@ -358,7 +357,7 @@ class TactileFilterChip extends StatelessWidget {
   }
 }
 
-/// Badge status operasional berbatas inset 1px dengan radius sm (4px).
+/// Badge status ringkas tanpa border berat.
 class StatusTag extends StatelessWidget {
   final String label;
   final IconData icon;
@@ -378,13 +377,10 @@ class StatusTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(
-          color: borderColor ?? foreground.withValues(alpha: 0.24),
-        ),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -405,6 +401,48 @@ class StatusTag extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Indikator status inline modern (titik warna + teks tegas, tanpa kotak berlebihan).
+class StatusDotLabel extends StatelessWidget {
+  final String label;
+  final Color color;
+
+  const StatusDotLabel({
+    super.key,
+    required this.label,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
