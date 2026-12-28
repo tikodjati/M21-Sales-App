@@ -536,23 +536,11 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                       style: TextStyle(
                         fontFamily: AppTheme.displayFontFamily,
                         fontWeight: FontWeight.w700,
-                        fontSize: 15,
+                        fontSize: 14.5,
                         color: AppColors.textPrimary,
                       ),
                     ),
-                    if (product.description != null && product.description!.trim().isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        product.description!.trim(),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -802,7 +790,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                 ),
                 Text(
-                  'PIC: ${widget.store.ownerName} | ${widget.store.phoneNumber}',
+                  '${widget.store.ownerName} · ${widget.store.phoneNumber}',
                   style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                 ),
               ],
@@ -1092,7 +1080,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                               Text('Tujuan Transfer:', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                               SizedBox(height: 2),
                               Text(
-                                'Bank BRI | 300601003045505',
+                                'Bank BRI · 300601003045505',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w700,
                                   fontSize: 14,

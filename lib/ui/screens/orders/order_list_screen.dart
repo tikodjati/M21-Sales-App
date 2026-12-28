@@ -174,23 +174,24 @@ class _OrderListScreenState extends State<OrderListScreen> {
                 : AppColors.textPrimary;
 
     return SculptedCard(
-      radius: 20,
+      radius: 10,
       child: ExpansionTile(
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         expandedAlignment: Alignment.centerLeft,
-        tilePadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-        childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
         title: Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
-          runSpacing: 6,
+          runSpacing: 4,
           children: [
             Text(
-              '#${order.orderNumber}',
+              order.storeName ?? 'Toko',
               style: TextStyle(
                 fontWeight: FontWeight.w700,
-                fontSize: 14,
+                fontSize: 15,
+                letterSpacing: -0.2,
                 color: AppColors.textPrimary,
               ),
             ),
@@ -203,25 +204,30 @@ class _OrderListScreenState extends State<OrderListScreen> {
           ],
         ),
         subtitle: Padding(
-          padding: const EdgeInsets.only(top: 6),
+          padding: const EdgeInsets.only(top: 4),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                order.storeName ?? 'Toko',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 15,
-                  letterSpacing: -0.2,
-                  color: AppColors.textPrimary,
-                ),
+              Wrap(
+                spacing: 6,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    '#${order.orderNumber}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  Text(
+                    '· ${DateFormatter.formatDateTime(order.createdAt)}',
+                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  ),
+                ],
               ),
-              const SizedBox(height: 2),
-              Text(
-                DateFormatter.formatDateTime(order.createdAt),
-                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-              ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,
                 child: Wrap(
@@ -231,14 +237,18 @@ class _OrderListScreenState extends State<OrderListScreen> {
                   runSpacing: 4,
                   children: [
                     Text(
-                      'Metode: ${(payment?.paymentMethod ?? "cash").toUpperCase()}',
-                      style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                      (payment?.paymentMethod ?? 'cash').toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textMuted,
+                      ),
                     ),
                     Text(
                       CurrencyFormatter.format(order.netAmount),
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
-                        fontSize: 16,
+                        fontSize: 15.5,
                         letterSpacing: -0.2,
                         color: AppColors.primary,
                         fontFeatures: AppTheme.tabularFigures,
@@ -272,44 +282,31 @@ class _OrderListScreenState extends State<OrderListScreen> {
                 ),
               ],
               if (!order.isCancelled && order.isPartiallyPaid) ...[
-                const SizedBox(height: 8),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: isOverdue ? AppColors.dangerSurface : AppColors.warningSurface,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: (isOverdue ? AppColors.danger : AppColors.warning)
-                          .withValues(alpha: 0.25),
+                const SizedBox(height: 6),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 10,
+                  runSpacing: 2,
+                  children: [
+                    Text(
+                      'Dicicil ${CurrencyFormatter.format(order.paidAmount)}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: isOverdue ? AppColors.danger : AppColors.warning,
+                        fontFeatures: AppTheme.tabularFigures,
+                      ),
                     ),
-                  ),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 2,
-                    children: [
-                      Text(
-                        'Dicicil ${CurrencyFormatter.format(order.paidAmount)}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: isOverdue ? AppColors.danger : AppColors.warning,
-                          fontFeatures: AppTheme.tabularFigures,
-                        ),
+                    Text(
+                      'Sisa ${CurrencyFormatter.format(order.remainingAmount)}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: isOverdue ? AppColors.danger : AppColors.warning,
+                        fontFeatures: AppTheme.tabularFigures,
                       ),
-                      Text(
-                        'Sisa ${CurrencyFormatter.format(order.remainingAmount)}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: isOverdue ? AppColors.danger : AppColors.warning,
-                          fontFeatures: AppTheme.tabularFigures,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ],
             ],
@@ -407,10 +404,21 @@ class _OrderListScreenState extends State<OrderListScreen> {
             SizedBox(
               width: double.infinity,
               child: Wrap(
-                alignment: WrapAlignment.end,
+                alignment: WrapAlignment.spaceBetween,
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  if (!hasReceivedPayment && !order.hasActiveReturnActivity)
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: AppColors.dangerSurface,
+                        foregroundColor: AppColors.danger,
+                        side: BorderSide(color: AppColors.danger.withValues(alpha: 0.3)),
+                      ),
+                      icon: const Icon(Icons.cancel_outlined, size: 16),
+                      label: const Text('Batalkan Pesanan'),
+                      onPressed: () => _confirmCancelOrder(order),
+                    ),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.assignment_return_outlined, size: 16),
                     label: const Text('Ajukan Retur'),
@@ -426,17 +434,6 @@ class _OrderListScreenState extends State<OrderListScreen> {
                       );
                     },
                   ),
-                  if (!hasReceivedPayment && !order.hasActiveReturnActivity)
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: AppColors.dangerSurface,
-                        foregroundColor: AppColors.danger,
-                        side: BorderSide(color: AppColors.danger.withValues(alpha: 0.3)),
-                      ),
-                      icon: const Icon(Icons.cancel_outlined, size: 16),
-                      label: const Text('Batalkan Pesanan'),
-                      onPressed: () => _confirmCancelOrder(order),
-                    ),
                 ],
               ),
             ),
@@ -476,12 +473,13 @@ class _OrderListScreenState extends State<OrderListScreen> {
     final cancelledCount = _ordersByCategory(allOrders, 'cancelled').length;
     final filtered = _applyFilter(allOrders);
 
+    final isSingleColumn = MediaQuery.sizeOf(context).width < 736;
+
     return Scaffold(
       body: Column(
         children: [
           EditorialPageHeader(
             title: 'Riwayat Pesanan',
-            subtitle: 'Pantau pesanan, cicilan & pengajuan retur',
             actions: [
               TactileIconButton(
                 tooltip: 'Riwayat Retur',
@@ -494,14 +492,6 @@ class _OrderListScreenState extends State<OrderListScreen> {
                     context,
                     MaterialPageRoute(builder: (_) => const ReturnListScreen()),
                   );
-                },
-              ),
-              TactileIconButton(
-                tooltip: 'Muat ulang pesanan',
-                icon: Icons.refresh_rounded,
-                onPressed: () {
-                  orderProvider.fetchOrders();
-                  orderProvider.fetchReturns();
                 },
               ),
             ],
@@ -524,90 +514,123 @@ class _OrderListScreenState extends State<OrderListScreen> {
                         onAction: () => orderProvider.fetchOrders(),
                       )
                     : RefreshIndicator(
-                        onRefresh: () => orderProvider.fetchOrders(),
-                        child: ListView(
+                        onRefresh: () async {
+                          await Future.wait([
+                            orderProvider.fetchOrders(),
+                            orderProvider.fetchReturns(),
+                          ]);
+                        },
+                        child: CustomScrollView(
+                          cacheExtent: 600,
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
-                          children: [
-                            ResponsiveConstrainedBody(
-                              maxWidth: 1100,
-                              padding: EdgeInsets.zero,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (allOrders.isNotEmpty) ...[
-                                    TactileSearchField(
-                                      controller: _searchController,
-                                      hintText: 'Cari nama toko atau nomor pesanan...',
-                                      query: _searchQuery,
-                                      onChanged: (value) => setState(() => _searchQuery = value),
-                                      onClear: () {
-                                        _searchController.clear();
-                                        setState(() => _searchQuery = '');
-                                      },
+                          slivers: [
+                            if (allOrders.isNotEmpty)
+                              SliverPadding(
+                                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                                sliver: SliverToBoxAdapter(
+                                  child: ResponsiveConstrainedBody(
+                                    maxWidth: 1100,
+                                    padding: EdgeInsets.zero,
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: [
+                                        TactileSearchField(
+                                          controller: _searchController,
+                                          hintText: 'Cari toko atau nomor nota...',
+                                          query: _searchQuery,
+                                          onChanged: (value) => setState(() => _searchQuery = value),
+                                          onClear: () {
+                                            _searchController.clear();
+                                            setState(() => _searchQuery = '');
+                                          },
+                                        ),
+                                        const SizedBox(height: 10),
+                                        SingleChildScrollView(
+                                          scrollDirection: Axis.horizontal,
+                                          child: Row(
+                                            children: [
+                                              TactileFilterChip(
+                                                label: 'Semua (${allOrders.length})',
+                                                selected: _selectedFilter == 'all',
+                                                onTap: () => setState(() => _selectedFilter = 'all'),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              TactileFilterChip(
+                                                label: 'Aktif ($activeCount)',
+                                                selected: _selectedFilter == 'approved',
+                                                onTap: () => setState(() => _selectedFilter = 'approved'),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              TactileFilterChip(
+                                                label: 'Tempo ($tempoCount)',
+                                                selected: _selectedFilter == 'tempo',
+                                                onTap: () => setState(() => _selectedFilter = 'tempo'),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              TactileFilterChip(
+                                                label: 'Dibatalkan ($cancelledCount)',
+                                                selected: _selectedFilter == 'cancelled',
+                                                onTap: () => setState(() => _selectedFilter = 'cancelled'),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(height: 10),
-                                    SingleChildScrollView(
-                                      scrollDirection: Axis.horizontal,
-                                      child: Row(
-                                        children: [
-                                          TactileFilterChip(
-                                            label: 'Semua (${allOrders.length})',
-                                            selected: _selectedFilter == 'all',
-                                            onTap: () => setState(() => _selectedFilter = 'all'),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          TactileFilterChip(
-                                            label: 'Aktif ($activeCount)',
-                                            selected: _selectedFilter == 'approved',
-                                            onTap: () => setState(() => _selectedFilter = 'approved'),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          TactileFilterChip(
-                                            label: 'Tempo ($tempoCount)',
-                                            selected: _selectedFilter == 'tempo',
-                                            onTap: () => setState(() => _selectedFilter = 'tempo'),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          TactileFilterChip(
-                                            label: 'Dibatalkan ($cancelledCount)',
-                                            selected: _selectedFilter == 'cancelled',
-                                            onTap: () => setState(() => _selectedFilter = 'cancelled'),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(height: 14),
-                                  ],
-                                  if (filtered.isEmpty)
-                                    StateFeedbackView(
-                                      icon: Icons.receipt_long_outlined,
-                                      title: allOrders.isEmpty
-                                          ? 'Belum ada transaksi pesanan'
-                                          : 'Tidak ada pesanan yang cocok',
-                                      description: allOrders.isEmpty
-                                          ? 'Lakukan check-in di toko binaan Anda untuk mengambil pesanan baru.'
-                                          : 'Coba ubah filter atau kata kunci pencarian.',
-                                      actionLabel: allOrders.isEmpty ? null : 'Reset Filter',
-                                      onAction: allOrders.isEmpty
-                                          ? null
-                                          : () {
-                                              _searchController.clear();
-                                              setState(() {
-                                                _searchQuery = '';
-                                                _selectedFilter = 'all';
-                                              });
-                                            },
-                                    )
-                                  else
-                                    ResponsiveRowsBuilder(
+                                  ),
+                                ),
+                              ),
+                            if (filtered.isEmpty)
+                              SliverPadding(
+                                padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+                                sliver: SliverToBoxAdapter(
+                                  child: StateFeedbackView(
+                                    icon: Icons.receipt_long_outlined,
+                                    title: allOrders.isEmpty
+                                        ? 'Belum ada transaksi pesanan'
+                                        : 'Tidak ada pesanan yang cocok',
+                                    description: allOrders.isEmpty
+                                        ? 'Check-in di toko binaan untuk mulai mencatat pesanan.'
+                                        : 'Coba ubah filter atau kata kunci pencarian.',
+                                    actionLabel: allOrders.isEmpty ? null : 'Reset Filter',
+                                    onAction: allOrders.isEmpty
+                                        ? null
+                                        : () {
+                                            _searchController.clear();
+                                            setState(() {
+                                              _searchQuery = '';
+                                              _selectedFilter = 'all';
+                                            });
+                                          },
+                                  ),
+                                ),
+                              )
+                            else if (isSingleColumn)
+                              SliverPadding(
+                                padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+                                sliver: SliverList.builder(
+                                  itemCount: filtered.length,
+                                  itemBuilder: (context, index) => Padding(
+                                    padding: EdgeInsets.only(bottom: index == filtered.length - 1 ? 0 : 12),
+                                    child: _buildOrderCard(filtered[index]),
+                                  ),
+                                ),
+                              )
+                            else
+                              SliverPadding(
+                                padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+                                sliver: SliverToBoxAdapter(
+                                  child: ResponsiveConstrainedBody(
+                                    maxWidth: 1100,
+                                    padding: EdgeInsets.zero,
+                                    child: ResponsiveRowsBuilder(
                                       minTwoColumnWidth: 700,
                                       minThreeColumnWidth: 1120,
                                       items: filtered.map(_buildOrderCard).toList(),
                                     ),
-                                ],
+                                  ),
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       ),

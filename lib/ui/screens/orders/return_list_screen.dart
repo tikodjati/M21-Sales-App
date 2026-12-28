@@ -67,7 +67,7 @@ class _ReturnListScreenState extends State<ReturnListScreen> {
     }
 
     return SculptedCard(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -77,13 +77,13 @@ class _ReturnListScreenState extends State<ReturnListScreen> {
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
-              runSpacing: 6,
+              runSpacing: 4,
               children: [
                 Text(
-                  '#${ret.returnNumber}',
+                  ret.storeName,
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    fontSize: 14,
+                    fontSize: 15,
                     color: AppColors.textPrimary,
                   ),
                 ),
@@ -96,19 +96,24 @@ class _ReturnListScreenState extends State<ReturnListScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            ret.storeName,
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: 15,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Nota #${ret.orderNumber} · ${DateFormatter.formatDateTime(ret.createdAt)}',
-            style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            runSpacing: 2,
+            children: [
+              Text(
+                '#${ret.returnNumber}',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              Text(
+                '· Nota #${ret.orderNumber} · ${DateFormatter.formatDate(ret.createdAt)}',
+                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           Wrap(
@@ -254,13 +259,6 @@ class _ReturnListScreenState extends State<ReturnListScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Riwayat Retur'),
-        actions: [
-          IconButton(
-            tooltip: 'Muat ulang retur',
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: () => provider.fetchReturns(),
-          ),
-        ],
       ),
       body: provider.isLoadingReturns && all.isEmpty
           ? const StateFeedbackView(

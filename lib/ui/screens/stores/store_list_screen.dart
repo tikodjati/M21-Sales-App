@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
@@ -81,6 +82,7 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
     if (!mounted) return;
 
     if (success) {
+      HapticFeedback.lightImpact();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Check-in berhasil di ${store.storeName}.'),
@@ -129,6 +131,7 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
     if (!mounted) return;
 
     if (success) {
+      HapticFeedback.lightImpact();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Check-in di ${store.storeName} dibatalkan.'),
@@ -415,55 +418,63 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
       color: isCheckedIn ? AppColors.successSurface : AppColors.surface,
       borderColor: isCheckedIn ? AppColors.success.withValues(alpha: 0.4) : null,
       borderWidth: isCheckedIn ? 1.2 : 1,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            store.storeName,
-            style: TextStyle(
-              fontFamily: AppTheme.displayFontFamily,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            '${store.ownerName} | ${store.phoneNumber}',
-            style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
-          ),
-          const SizedBox(height: 10),
-          Container(
+          SizedBox(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: isCheckedIn ? AppColors.surface.withValues(alpha: 0.9) : AppColors.inputFill,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
               children: [
-                Padding(
-                  padding: EdgeInsets.only(top: 1),
-                  child: Icon(Icons.location_on_outlined, size: 15, color: AppColors.textMuted),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    store.address,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      height: 1.35,
-                      color: AppColors.textSecondary,
-                    ),
+                Text(
+                  store.storeName,
+                  style: TextStyle(
+                    fontFamily: AppTheme.displayFontFamily,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                    color: AppColors.textPrimary,
                   ),
                 ),
+                if (isCheckedIn)
+                  StatusTag(
+                    label: 'Sesi Check-in Aktif',
+                    icon: Icons.check_circle,
+                    foreground: AppColors.success,
+                    background: AppColors.surface,
+                  ),
               ],
             ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${store.ownerName} · ${store.phoneNumber}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Icon(Icons.location_on_outlined, size: 14, color: AppColors.textMuted),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  store.address,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
           ),
           _buildStoreDebtStrip(store, debtSummary),
           const SizedBox(height: 12),
@@ -495,80 +506,70 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
               ),
             )
           else
-            SizedBox(
-              width: double.infinity,
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 10,
-                children: [
-                  StatusTag(
-                    label: 'Sesi Check-in Aktif',
-                    icon: Icons.check_circle,
-                    foreground: AppColors.success,
-                    background: AppColors.surface,
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      if (debtSummary.hasUnpaidDebt && widget.onOpenCollections != null)
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: AppColors.surface,
-                            foregroundColor:
-                                debtSummary.hasOverdue ? AppColors.danger : AppColors.warning,
-                            side: BorderSide(
-                              color: (debtSummary.hasOverdue
-                                      ? AppColors.danger
-                                      : AppColors.warning)
-                                  .withValues(alpha: 0.45),
-                            ),
-                          ),
-                          icon: const Icon(Icons.payments_outlined, size: 16),
-                          label: const Text('Tagih'),
-                          onPressed: isCancellingThisStore
-                              ? null
-                              : () => widget.onOpenCollections!(
-                                    storeId: store.id,
-                                    statusFilter:
-                                        debtSummary.hasOverdue ? 'overdue' : 'upcoming',
-                                  ),
-                        ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.shopping_cart_checkout, size: 17),
+                  label: const Text('Buat Order'),
+                  onPressed: isCancellingThisStore
+                      ? null
+                      : () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => CreateOrderScreen(store: store)),
+                          );
+                        },
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (debtSummary.hasUnpaidDebt && widget.onOpenCollections != null)
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           backgroundColor: AppColors.surface,
-                          foregroundColor: AppColors.danger,
-                          side: BorderSide(color: AppColors.danger.withValues(alpha: 0.4)),
+                          foregroundColor:
+                              debtSummary.hasOverdue ? AppColors.danger : AppColors.warning,
+                          side: BorderSide(
+                            color: (debtSummary.hasOverdue
+                                    ? AppColors.danger
+                                    : AppColors.warning)
+                                .withValues(alpha: 0.45),
+                          ),
                         ),
-                        icon: isCancellingThisStore
-                            ? const SizedBox(
-                                width: 15,
-                                height: 15,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.cancel_outlined, size: 16),
-                        label: const Text('Batalkan Check-in'),
+                        icon: const Icon(Icons.payments_outlined, size: 16),
+                        label: const Text('Tagih'),
                         onPressed: isCancellingThisStore
                             ? null
-                            : () => _confirmCancelCheckIn(visitProvider, store),
+                            : () => widget.onOpenCollections!(
+                                  storeId: store.id,
+                                  statusFilter:
+                                      debtSummary.hasOverdue ? 'overdue' : 'upcoming',
+                                ),
                       ),
-                      ElevatedButton.icon(
-                        icon: const Icon(Icons.shopping_cart_checkout, size: 17),
-                        label: const Text('Buat Order'),
-                        onPressed: isCancellingThisStore
-                            ? null
-                            : () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute(builder: (_) => CreateOrderScreen(store: store)),
-                                );
-                              },
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: AppColors.surface,
+                        foregroundColor: AppColors.danger,
+                        side: BorderSide(color: AppColors.danger.withValues(alpha: 0.35)),
                       ),
-                    ],
-                  ),
-                ],
-              ),
+                      icon: isCancellingThisStore
+                          ? const SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.cancel_outlined, size: 16),
+                      label: const Text('Batalkan Check-in'),
+                      onPressed: isCancellingThisStore
+                          ? null
+                          : () => _confirmCancelCheckIn(visitProvider, store),
+                    ),
+                  ],
+                ),
+              ],
             ),
         ],
       ),
@@ -577,10 +578,10 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
 
   Widget _buildOtherStoreCard(StoreModel store) {
     return SculptedCard(
-      radius: 20,
+      radius: 10,
       color: AppColors.surface,
       elevated: false,
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -595,7 +596,7 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                 Text(
                   store.storeName,
                   style: TextStyle(
-                    fontSize: 15.5,
+                    fontSize: 15,
                     fontWeight: FontWeight.w700,
                     color: AppColors.textPrimary,
                   ),
@@ -609,20 +610,17 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
               ],
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            store.address,
-            style: TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.35),
-          ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           Row(
             children: [
-              Icon(Icons.info_outline, size: 14, color: AppColors.textMuted),
-              SizedBox(width: 6),
+              Icon(Icons.location_on_outlined, size: 14, color: AppColors.textMuted),
+              const SizedBox(width: 5),
               Expanded(
                 child: Text(
-                  'Teritori eksklusif rekan sales (hanya baca).',
-                  style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  store.address,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
                 ),
               ),
             ],
@@ -659,87 +657,109 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
       );
     }
 
+    final isSingleColumn = MediaQuery.sizeOf(context).width < 656;
+
     return RefreshIndicator(
       onRefresh: _refreshStores,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 6, 18, 28),
-        children: [
-          ResponsiveConstrainedBody(
-            maxWidth: 1100,
-            padding: EdgeInsets.zero,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildDailyOverviewStrip(
-                  myStoreCount: allMyStores.length,
-                  orderProvider: orderProvider,
-                ),
-                const SizedBox(height: 12),
-                TactileSearchField(
-                  controller: _searchController,
-                  hintText: 'Cari nama toko, pemilik, atau alamat...',
-                  query: _searchQuery,
-                  onChanged: (value) => setState(() => _searchQuery = value),
-                  onClear: () {
-                    _searchController.clear();
-                    setState(() => _searchQuery = '');
-                  },
-                ),
-                const SizedBox(height: 10),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      if (storesWithDebtCount > 0) ...[
-                        TactileFilterChip(
-                          label: 'Semua (${allMyStores.length})',
-                          selected: !effectiveOnlyDebt,
-                          onTap: () => setState(() => _onlyWithDebt = false),
+      child: CustomScrollView(
+        cacheExtent: 600,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+            sliver: SliverToBoxAdapter(
+              child: ResponsiveConstrainedBody(
+                maxWidth: 1100,
+                padding: EdgeInsets.zero,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildDailyOverviewStrip(
+                      myStoreCount: allMyStores.length,
+                      orderProvider: orderProvider,
+                    ),
+                    const SizedBox(height: 10),
+                    TactileSearchField(
+                      controller: _searchController,
+                      hintText: 'Cari toko atau alamat...',
+                      query: _searchQuery,
+                      onChanged: (value) => setState(() => _searchQuery = value),
+                      onClear: () {
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                    ),
+                    if (storesWithDebtCount > 0) ...[
+                      const SizedBox(height: 10),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            TactileFilterChip(
+                              label: 'Semua (${allMyStores.length})',
+                              selected: !effectiveOnlyDebt,
+                              onTap: () => setState(() => _onlyWithDebt = false),
+                            ),
+                            const SizedBox(width: 8),
+                            TactileFilterChip(
+                              label: 'Ada Tagihan ($storesWithDebtCount)',
+                              selected: effectiveOnlyDebt,
+                              onTap: () => setState(() => _onlyWithDebt = true),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        TactileFilterChip(
-                          label: 'Ada Tagihan ($storesWithDebtCount)',
-                          selected: effectiveOnlyDebt,
-                          onTap: () => setState(() => _onlyWithDebt = true),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: AppColors.surface,
-                          foregroundColor: AppColors.primary,
-                          minimumSize: const Size(0, 40),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          side: BorderSide(color: AppColors.primary.withValues(alpha: 0.3)),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        icon: const Icon(Icons.add_location_alt_outlined, size: 17),
-                        label: const Text('Toko Baru'),
-                        onPressed: _openAddStore,
                       ),
                     ],
-                  ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                if (filtered.isEmpty)
-                  StateFeedbackView(
-                    icon: Icons.search_off_outlined,
-                    title: 'Toko tidak ditemukan',
-                    description:
-                        'Tidak ada toko binaan yang cocok dengan pencarian "$_searchQuery".',
-                    actionLabel: 'Reset Pencarian',
-                    onAction: () {
-                      _searchController.clear();
-                      setState(() {
-                        _searchQuery = '';
-                        _onlyWithDebt = false;
-                      });
-                    },
-                  )
-                else
-                  ResponsiveRowsBuilder(
+              ),
+            ),
+          ),
+          if (filtered.isEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 88),
+              sliver: SliverToBoxAdapter(
+                child: StateFeedbackView(
+                  icon: Icons.search_off_outlined,
+                  title: 'Toko tidak ditemukan',
+                  description: 'Tidak ada toko yang cocok dengan "$_searchQuery".',
+                  actionLabel: 'Reset Pencarian',
+                  onAction: () {
+                    _searchController.clear();
+                    setState(() {
+                      _searchQuery = '';
+                      _onlyWithDebt = false;
+                    });
+                  },
+                ),
+              ),
+            )
+          else if (isSingleColumn)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 88),
+              sliver: SliverList.builder(
+                itemCount: filtered.length,
+                itemBuilder: (context, index) {
+                  final store = filtered[index];
+                  return Padding(
+                    padding: EdgeInsets.only(bottom: index == filtered.length - 1 ? 0 : 12),
+                    child: _buildMyStoreCard(
+                      store,
+                      visitProvider,
+                      orderProvider.debtSummaryForStore(store.id),
+                    ),
+                  );
+                },
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 88),
+              sliver: SliverToBoxAdapter(
+                child: ResponsiveConstrainedBody(
+                  maxWidth: 1100,
+                  padding: EdgeInsets.zero,
+                  child: ResponsiveRowsBuilder(
                     minTwoColumnWidth: 620,
                     minThreeColumnWidth: 1080,
                     items: filtered
@@ -752,9 +772,9 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                         )
                         .toList(),
                   ),
-              ],
+                ),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -826,35 +846,38 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
     final visitProvider = context.watch<VisitProvider>();
     final orderProvider = context.watch<OrderProvider>();
 
+    final showFab = _selectedTabIndex == 0 && storeProvider.myStores.isNotEmpty;
+
     return Scaffold(
+      floatingActionButton: showFab
+          ? FloatingActionButton.extended(
+              heroTag: 'add_store_fab',
+              backgroundColor: AppColors.primaryButton,
+              foregroundColor: Colors.white,
+              elevation: 2,
+              onPressed: _openAddStore,
+              icon: const Icon(Icons.add_business_rounded, size: 20),
+              label: const Text(
+                'Toko Baru',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            )
+          : null,
       body: Column(
         children: [
           EditorialPageHeader(
             title: _greetingTitle(authProvider.currentUser?.name),
-            subtitle: 'Kunjungan, order & tagihan toko Anda',
-            actions: [
-              const ThemeToggleButton(),
-              TactileIconButton(
-                tooltip: 'Tambah Toko Baru',
-                icon: Icons.add_business_rounded,
-                backgroundColor: AppColors.primaryButton,
-                iconColor: Colors.white,
-                onPressed: _openAddStore,
-              ),
-              TactileIconButton(
-                tooltip: 'Muat ulang daftar toko',
-                icon: Icons.refresh_rounded,
-                onPressed: _refreshStores,
-              ),
+            actions: const [
+              ThemeToggleButton(),
             ],
           ),
           ResponsiveConstrainedBody(
             maxWidth: 1100,
-            padding: const EdgeInsets.fromLTRB(18, 2, 18, 8),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
             child: TactileSegmentedControl(
               labels: [
                 'Toko Saya (${storeProvider.myStores.length})',
-                'Toko Rekan Lain (${storeProvider.otherStores.length})',
+                'Rekan (${storeProvider.otherStores.length})',
               ],
               selectedIndex: _selectedTabIndex,
               onChanged: (idx) {

@@ -45,7 +45,7 @@ class SculptedCard extends StatelessWidget {
   }
 }
 
-/// Tombol ikon 42x42 dengan radius md (8px) dan batas 1px.
+/// Tombol ikon 48x48 (Android 48dp minimum touch target) dengan Semantics label.
 class TactileIconButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
@@ -65,28 +65,36 @@ class TactileIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bg = backgroundColor ?? AppColors.surface;
-    return Tooltip(
-      message: tooltip,
-      child: Container(
-        width: 42,
-        height: 42,
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: backgroundColor != null ? backgroundColor! : AppColors.border,
-          ),
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: onPressed,
-            child: Icon(
-              icon,
-              size: 19,
-              color: iconColor ?? AppColors.textPrimary,
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: Material(
+              color: bg,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+                side: BorderSide(
+                  color: backgroundColor != null ? backgroundColor! : AppColors.border,
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onPressed,
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Icon(
+                    icon,
+                    size: 20,
+                    color: iconColor ?? AppColors.textPrimary,
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -275,7 +283,7 @@ class TactileSegmentedControl extends StatelessWidget {
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 140),
                     curve: Curves.easeOut,
-                    constraints: const BoxConstraints(minHeight: 40),
+                    constraints: const BoxConstraints(minHeight: 44),
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
@@ -327,8 +335,8 @@ class TactileFilterChip extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
           curve: Curves.easeOut,
-          constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: selected ? AppColors.primaryButton : AppColors.surface,
             borderRadius: BorderRadius.circular(8),

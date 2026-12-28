@@ -116,15 +116,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         color: AppColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Masuk untuk mencatat kunjungan toko, pesanan, dan penagihan.',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 18),
 
                     SculptedCard(
                       radius: 10,

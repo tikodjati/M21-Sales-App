@@ -47,23 +47,22 @@ class _SalesHomeScreenState extends State<SalesHomeScreen> {
     });
   }
 
-  Widget _buildActiveScreen() {
-    switch (_currentIndex) {
-      case 0:
-        return StoreListScreen(
+  Widget _buildTabStack() {
+    return IndexedStack(
+      index: _currentIndex,
+      children: [
+        StoreListScreen(
           onOpenCollections: _openCollections,
-        );
-      case 1:
-        return const OrderListScreen();
-      case 2:
-        return CollectionsScreen(
+        ),
+        const OrderListScreen(),
+        CollectionsScreen(
           initialStoreId: _collectionFilterStoreId,
           initialStatusFilter: _collectionFilterStatus,
           filterRequestKey: _collectionFilterNonce,
-        );
-      default:
-        return const _SalesProfileTab();
-    }
+        ),
+        const _SalesProfileTab(),
+      ],
+    );
   }
 
   Widget _buildCollectionIcon({required bool selected, required int overdueCount}) {
@@ -145,14 +144,14 @@ class _SalesHomeScreenState extends State<SalesHomeScreen> {
                 ],
               ),
             ),
-            Expanded(child: _buildActiveScreen()),
+            Expanded(child: _buildTabStack()),
           ],
         ),
       );
     }
 
     return Scaffold(
-      body: _buildActiveScreen(),
+      body: _buildTabStack(),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: AppColors.surface,
@@ -301,7 +300,6 @@ class _SalesProfileTab extends StatelessWidget {
         children: [
           const EditorialPageHeader(
             title: 'Profil Sales',
-            subtitle: 'Ringkasan kerja & pengaturan koneksi',
             maxWidth: 600,
           ),
           Expanded(

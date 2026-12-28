@@ -170,7 +170,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
         radius: 10,
         color: AppColors.surface,
         borderColor: AppColors.danger.withValues(alpha: 0.35),
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -180,24 +180,22 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
               foreground: AppColors.danger,
               background: AppColors.dangerSurface,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Text(
               CurrencyFormatter.format(overdueTotal),
               style: TextStyle(
                 fontFamily: AppTheme.displayFontFamily,
-                fontSize: 28,
+                fontSize: 24,
                 fontWeight: FontWeight.w700,
-                letterSpacing: -0.6,
+                letterSpacing: -0.5,
                 color: AppColors.danger,
                 fontFeatures: AppTheme.tabularFigures,
               ),
             ),
-            const SizedBox(height: 10),
-            const Divider(),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             Text(
-              '${overdueOrders.length} tagihan jatuh tempo di $overdueStoreCount toko · ${upcomingOrders.length} tempo berjalan',
-              style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+              '${overdueOrders.length} jatuh tempo ($overdueStoreCount toko) · ${upcomingOrders.length} tempo aktif',
+              style: TextStyle(fontSize: 12, color: AppColors.textMuted),
             ),
           ],
         ),
@@ -208,32 +206,36 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
       radius: 10,
       color: AppColors.successSurface,
       borderColor: AppColors.success.withValues(alpha: 0.28),
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.all(14),
+      child: Row(
         children: [
-          StatusTag(
-            label: 'Tidak Ada Tagihan Overdue',
-            icon: Icons.verified_outlined,
-            foreground: AppColors.success,
-            background: AppColors.surface,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                StatusTag(
+                  label: 'Tidak Ada Tagihan Overdue',
+                  icon: Icons.verified_outlined,
+                  foreground: AppColors.success,
+                  background: AppColors.surface,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${upcomingOrders.length} tempo aktif berjalan',
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 10),
           Text(
             CurrencyFormatter.format(0),
             style: TextStyle(
               fontFamily: AppTheme.displayFontFamily,
-              fontSize: 26,
+              fontSize: 22,
               fontWeight: FontWeight.w700,
-              letterSpacing: -0.5,
               color: AppColors.success,
               fontFeatures: AppTheme.tabularFigures,
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${upcomingOrders.length} tagihan tempo berjalan masih dalam masa tenggang.',
-            style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
           ),
         ],
       ),
@@ -329,24 +331,28 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
             ),
           ],
           if (payment?.dueDate != null) ...[
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: isOverdue ? AppColors.dangerSurface : AppColors.inputFill,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                delayText != null
-                    ? '$delayText (Tempo: ${DateFormatter.formatDate(payment!.dueDate)})'
-                    : 'Jatuh Tempo: ${DateFormatter.formatDate(payment!.dueDate)}',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: isOverdue ? FontWeight.w700 : FontWeight.w500,
-                  color: isOverdue ? AppColors.danger : AppColors.textSecondary,
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(
+                  isOverdue ? Icons.event_busy_outlined : Icons.event_outlined,
+                  size: 14,
+                  color: isOverdue ? AppColors.danger : AppColors.textMuted,
                 ),
-              ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    delayText != null
+                        ? '$delayText · JT ${DateFormatter.formatDate(payment!.dueDate)}'
+                        : 'Jatuh Tempo ${DateFormatter.formatDate(payment!.dueDate)}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: isOverdue ? FontWeight.w700 : FontWeight.w500,
+                      color: isOverdue ? AppColors.danger : AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
           if (isPartiallyPaid) ...[
@@ -402,14 +408,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
               ),
             ),
           ],
-          if (order.notes != null && order.notes!.trim().isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              order.notes!,
-              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-            ),
-          ],
-          if (order.items.isNotEmpty) ...[
+          if (order.items.isNotEmpty || (order.notes != null && order.notes!.trim().isNotEmpty)) ...[
             const SizedBox(height: 10),
             InkWell(
               borderRadius: BorderRadius.circular(8),
@@ -456,12 +455,20 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
                   color: AppColors.inputFill,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Column(
-                  children: order.items
-                      .map((item) => OrderItemBreakdownTile(item: item))
-                      .toList(),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ...order.items.map((item) => OrderItemBreakdownTile(item: item)),
+                    if (order.notes != null && order.notes!.trim().isNotEmpty) ...[
+                      if (order.items.isNotEmpty) const Divider(height: 14),
+                      Text(
+                        order.notes!,
+                        style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],
@@ -600,12 +607,13 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
             : null;
     final visibleOrders = _applySearchAndStore(currentBucket, effectiveStoreId);
 
+    final isSingleColumn = MediaQuery.sizeOf(context).width < 756;
+
     return Scaffold(
       body: Column(
         children: [
           EditorialPageHeader(
             title: 'Penagihan & Jatuh Tempo',
-            subtitle: 'Catat cicilan, pelunasan, atau ajukan retur tagihan',
             actions: [
               TactileIconButton(
                 tooltip: 'Riwayat Retur',
@@ -617,152 +625,183 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                   );
                 },
               ),
-              TactileIconButton(
-                tooltip: 'Muat ulang tagihan',
-                icon: Icons.refresh_rounded,
-                onPressed: () => orderProvider.fetchOrders(),
-              ),
             ],
           ),
           Expanded(
             child: RefreshIndicator(
               onRefresh: () => orderProvider.fetchOrders(),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
-                children: [
-                  ResponsiveConstrainedBody(
-                    maxWidth: 1100,
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _buildSummaryCard(
-                          overdueOrders: overdueOrders,
-                          upcomingOrders: upcomingOrders,
-                        ),
-                        const SizedBox(height: 16),
-
-                        TactileSearchField(
-                          controller: _searchController,
-                          hintText: 'Cari toko atau nomor tagihan...',
-                          query: _searchQuery,
-                          onChanged: (val) => setState(() => _searchQuery = val),
-                          onClear: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                        ),
-                        const SizedBox(height: 14),
-
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              TactileFilterChip(
-                                label: 'Overdue (${overdueOrders.length})',
-                                selected: _statusFilter == 'overdue',
-                                onTap: () => setState(() {
-                                  _statusFilter = 'overdue';
-                                  _selectedStoreId = null;
-                                }),
+              child: CustomScrollView(
+                cacheExtent: 600,
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                    sliver: SliverToBoxAdapter(
+                      child: ResponsiveConstrainedBody(
+                        maxWidth: 1100,
+                        padding: EdgeInsets.zero,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildSummaryCard(
+                              overdueOrders: overdueOrders,
+                              upcomingOrders: upcomingOrders,
+                            ),
+                            const SizedBox(height: 12),
+                            TactileSearchField(
+                              controller: _searchController,
+                              hintText: 'Cari toko atau nomor nota...',
+                              query: _searchQuery,
+                              onChanged: (val) => setState(() => _searchQuery = val),
+                              onClear: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                            ),
+                            const SizedBox(height: 10),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  TactileFilterChip(
+                                    label: 'Overdue (${overdueOrders.length})',
+                                    selected: _statusFilter == 'overdue',
+                                    onTap: () => setState(() {
+                                      _statusFilter = 'overdue';
+                                      _selectedStoreId = null;
+                                    }),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  TactileFilterChip(
+                                    label: 'Tempo Aktif (${upcomingOrders.length})',
+                                    selected: _statusFilter == 'upcoming',
+                                    onTap: () => setState(() {
+                                      _statusFilter = 'upcoming';
+                                      _selectedStoreId = null;
+                                    }),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  TactileFilterChip(
+                                    label: 'Lunas (${paidOrders.length})',
+                                    selected: _statusFilter == 'paid',
+                                    onTap: () => setState(() {
+                                      _statusFilter = 'paid';
+                                      _selectedStoreId = null;
+                                    }),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 8),
-                              TactileFilterChip(
-                                label: 'Tempo Aktif (${upcomingOrders.length})',
-                                selected: _statusFilter == 'upcoming',
-                                onTap: () => setState(() {
-                                  _statusFilter = 'upcoming';
-                                  _selectedStoreId = null;
-                                }),
-                              ),
-                              const SizedBox(width: 8),
-                              TactileFilterChip(
-                                label: 'Lunas (${paidOrders.length})',
-                                selected: _statusFilter == 'paid',
-                                onTap: () => setState(() {
-                                  _statusFilter = 'paid';
-                                  _selectedStoreId = null;
-                                }),
+                            ),
+                            if (storeOptions.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: [
+                                    TactileFilterChip(
+                                      label: 'Semua Toko (${currentBucket.length})',
+                                      selected: effectiveStoreId == null,
+                                      onTap: () => setState(() => _selectedStoreId = null),
+                                    ),
+                                    ...storeOptions.entries.map((entry) {
+                                      return Padding(
+                                        padding: const EdgeInsets.only(left: 8),
+                                        child: TactileFilterChip(
+                                          label: '${entry.value} (${storeCounts[entry.key]})',
+                                          selected: effectiveStoreId == entry.key,
+                                          onTap: () => setState(() => _selectedStoreId = entry.key),
+                                        ),
+                                      );
+                                    }),
+                                  ],
+                                ),
                               ),
                             ],
-                          ),
+                          ],
                         ),
-
-                        if (storeOptions.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                TactileFilterChip(
-                                  label: 'Semua Toko (${currentBucket.length})',
-                                  selected: effectiveStoreId == null,
-                                  onTap: () => setState(() => _selectedStoreId = null),
-                                ),
-                                ...storeOptions.entries.map((entry) {
-                                  return Padding(
-                                    padding: const EdgeInsets.only(left: 8),
-                                    child: TactileFilterChip(
-                                      label: '${entry.value} (${storeCounts[entry.key]})',
-                                      selected: effectiveStoreId == entry.key,
-                                      onTap: () => setState(() => _selectedStoreId = entry.key),
-                                    ),
-                                  );
-                                }),
-                              ],
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 16),
-
-                        if (orderProvider.isLoading && orderProvider.orders.isEmpty)
-                          const StateFeedbackView(
-                            isLoading: true,
-                            icon: Icons.hourglass_top,
-                            title: 'Memuat daftar tagihan',
-                            description: 'Mengambil status pembayaran dan jatuh tempo terbaru.',
-                          )
-                        else if (orderProvider.errorMessage != null && orderProvider.orders.isEmpty)
-                          StateFeedbackView(
-                            icon: Icons.cloud_off_outlined,
-                            iconColor: AppColors.danger,
-                            title: 'Gagal memuat tagihan',
-                            description: orderProvider.errorMessage!,
-                            actionLabel: 'Coba Lagi',
-                            onAction: () => orderProvider.fetchOrders(),
-                          )
-                        else if (visibleOrders.isEmpty)
-                          StateFeedbackView(
-                            icon: _statusFilter == 'overdue'
-                                ? Icons.verified_outlined
-                                : Icons.receipt_long_outlined,
-                            iconColor: _statusFilter == 'overdue'
-                                ? AppColors.success
-                                : AppColors.textMuted,
-                            title: currentBucket.isEmpty
-                                ? (_statusFilter == 'overdue'
-                                    ? 'Tidak ada tagihan overdue'
-                                    : 'Belum ada tagihan pada kategori ini')
-                                : 'Tagihan tidak ditemukan',
-                            description: currentBucket.isEmpty
-                                ? (_statusFilter == 'overdue'
-                                    ? 'Seluruh tagihan jatuh tempo toko binaan Anda sudah lunas.'
-                                    : 'Pilih filter lain untuk memeriksa catatan pembayaran.')
-                                : 'Tidak ada tagihan yang cocok dengan pencarian atau toko dipilih.',
-                            actionLabel: currentBucket.isEmpty ? null : 'Reset Filter',
-                            onAction: currentBucket.isEmpty ? null : _resetFilters,
-                          )
-                        else
-                          ResponsiveRowsBuilder(
+                      ),
+                    ),
+                  ),
+                  if (orderProvider.isLoading && orderProvider.orders.isEmpty)
+                    const SliverPadding(
+                      padding: EdgeInsets.fromLTRB(16, 8, 16, 28),
+                      sliver: SliverToBoxAdapter(
+                        child: StateFeedbackView(
+                          isLoading: true,
+                          icon: Icons.hourglass_top,
+                          title: 'Memuat daftar tagihan',
+                          description: 'Mengambil status pembayaran terbaru.',
+                        ),
+                      ),
+                    )
+                  else if (orderProvider.errorMessage != null && orderProvider.orders.isEmpty)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+                      sliver: SliverToBoxAdapter(
+                        child: StateFeedbackView(
+                          icon: Icons.cloud_off_outlined,
+                          iconColor: AppColors.danger,
+                          title: 'Gagal memuat tagihan',
+                          description: orderProvider.errorMessage!,
+                          actionLabel: 'Coba Lagi',
+                          onAction: () => orderProvider.fetchOrders(),
+                        ),
+                      ),
+                    )
+                  else if (visibleOrders.isEmpty)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+                      sliver: SliverToBoxAdapter(
+                        child: StateFeedbackView(
+                          icon: _statusFilter == 'overdue'
+                              ? Icons.verified_outlined
+                              : Icons.receipt_long_outlined,
+                          iconColor: _statusFilter == 'overdue'
+                              ? AppColors.success
+                              : AppColors.textMuted,
+                          title: currentBucket.isEmpty
+                              ? (_statusFilter == 'overdue'
+                                  ? 'Tidak ada tagihan overdue'
+                                  : 'Belum ada tagihan di kategori ini')
+                              : 'Tagihan tidak ditemukan',
+                          description: currentBucket.isEmpty
+                              ? (_statusFilter == 'overdue'
+                                  ? 'Seluruh tagihan jatuh tempo sudah lunas.'
+                                  : 'Pilih kategori lain di atas.')
+                              : 'Coba ubah filter pencarian.',
+                          actionLabel: currentBucket.isEmpty ? null : 'Reset Filter',
+                          onAction: currentBucket.isEmpty ? null : _resetFilters,
+                        ),
+                      ),
+                    )
+                  else if (isSingleColumn)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+                      sliver: SliverList.builder(
+                        itemCount: visibleOrders.length,
+                        itemBuilder: (context, index) => Padding(
+                          padding: EdgeInsets.only(bottom: index == visibleOrders.length - 1 ? 0 : 12),
+                          child: _buildCollectionCard(visibleOrders[index], orderProvider),
+                        ),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+                      sliver: SliverToBoxAdapter(
+                        child: ResponsiveConstrainedBody(
+                          maxWidth: 1100,
+                          padding: EdgeInsets.zero,
+                          child: ResponsiveRowsBuilder(
                             minTwoColumnWidth: 720,
                             minThreeColumnWidth: 1120,
                             items: visibleOrders
                                 .map((order) => _buildCollectionCard(order, orderProvider))
                                 .toList(),
                           ),
-                      ],
+                        ),
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),

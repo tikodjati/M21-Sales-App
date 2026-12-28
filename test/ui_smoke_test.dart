@@ -535,7 +535,9 @@ void main() {
       _wrapWithProviders(const AdminHomeScreen(), size: const Size(360, 780), textScale: 2.0),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('#M21-20261214-TEST1'));
+    await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -600));
     await tester.pumpAndSettle();
     await tester.tap(find.text('#M21-20261214-TEST1'));
     await tester.pumpAndSettle();
@@ -598,7 +600,7 @@ void main() {
     expect(find.byIcon(Icons.gps_fixed), findsOneWidget);
 
     // Mengetuk toko kedua saat toko pertama masih berjalan tidak menggandakan loading.
-    await tester.drag(find.byType(ListView).first, const Offset(0, -340));
+    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -340));
     await tester.pump();
     await tester.tap(find.text('Check-in Kunjungan').last);
     await tester.pump();
@@ -1231,10 +1233,17 @@ void main() {
     expect(find.text('Tidak Ada Tagihan Overdue'), findsOneWidget);
     expect(find.text('Tidak ada tagihan overdue'), findsOneWidget);
 
-    // Periksa tab Lunas
+    // Periksa tab Lunas (list virtualisasi: pastikan kedua nota lunas tampil)
     await tester.ensureVisible(find.text('Lunas (2)'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Lunas (2)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sudah Lunas'), findsWidgets);
+    await tester.scrollUntilVisible(
+      find.text('Warung Pojok Kaliurang'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     expect(find.text('Sudah Lunas'), findsNWidgets(2));
   });
@@ -1419,7 +1428,11 @@ void main() {
     expect(find.text('Batalkan Pesanan'), findsNothing);
 
     // Buka kartu yang belum dibayar sama sekali: tombol Batalkan Pesanan tetap tersedia.
-    await tester.ensureVisible(find.text('#M21-20261219-UNPAID1'));
+    await tester.scrollUntilVisible(
+      find.text('#M21-20261219-UNPAID1'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('#M21-20261219-UNPAID1'));
     await tester.pumpAndSettle();

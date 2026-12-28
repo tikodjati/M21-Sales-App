@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
@@ -501,9 +502,13 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Order Summary Card
-                SculptedCard(
-                  padding: const EdgeInsets.all(14),
+                // Compact Order Context Strip
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  decoration: BoxDecoration(
+                    color: AppColors.inputFill,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -517,37 +522,39 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                             order.storeName ?? 'Toko',
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
-                              fontSize: 15,
+                              fontSize: 14.5,
                               color: AppColors.textPrimary,
                             ),
                           ),
-                          StatusTag(
-                            label: '#${order.orderNumber}',
-                            icon: Icons.receipt_long_outlined,
-                            foreground: AppColors.primary,
-                            background: AppColors.primarySurface,
+                          Text(
+                            '#${order.orderNumber}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primary,
+                            ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 4),
                       Wrap(
-                        spacing: 14,
+                        spacing: 12,
                         runSpacing: 4,
                         children: [
                           Text(
-                            'Tagihan Bersih: ${CurrencyFormatter.format(order.netAmount)}',
+                            'Tagihan ${CurrencyFormatter.format(order.netAmount)}',
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 12,
                               color: AppColors.textSecondary,
                               fontFeatures: AppTheme.tabularFigures,
                             ),
                           ),
                           Text(
                             _isOrderPaid
-                                ? 'Status: Lunas'
-                                : 'Sisa: ${CurrencyFormatter.format(order.remainingAmount)}',
+                                ? 'Lunas'
+                                : 'Sisa ${CurrencyFormatter.format(order.remainingAmount)}',
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.w700,
                               color: _isOrderPaid ? AppColors.success : AppColors.danger,
                               fontFeatures: AppTheme.tabularFigures,
@@ -558,7 +565,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
                 // Jenis Retur & Penyelesaian
                 SculptedCard(
@@ -566,37 +573,22 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Jenis Retur',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
                       TactileSegmentedControl(
                         labels: const ['Retur Kiriman', 'Retur Tagihan'],
                         selectedIndex: _returnType == 'delivery' ? 0 : 1,
                         onChanged: (idx) {
+                          HapticFeedback.selectionClick();
                           setState(() {
                             _returnType = idx == 0 ? 'delivery' : 'billing';
                           });
                         },
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 12),
                       Text(
-                        _returnType == 'delivery'
-                            ? 'Untuk barang rusak, kemasan bocor, kadaluwarsa, salah kirim, atau kurang kirim.'
-                            : 'Untuk koreksi nominal tagihan nota atau barang dikembalikan saat penagihan.',
-                        style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        'Opsi Penyelesaian',
+                        'Penyelesaian',
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
+                          fontSize: 13,
                           color: AppColors.textPrimary,
                         ),
                       ),
@@ -610,16 +602,12 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                           return TactileFilterChip(
                             label: label,
                             selected: selected,
-                            onTap: () => setState(() => _resolution = resKey),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _resolution = resKey);
+                            },
                           );
                         }).toList(),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        _isOrderPaid
-                            ? 'Nota sudah lunas: pilih Tukar Barang, Refund Tunai, atau Refund Transfer. Wajib approval Admin.'
-                            : 'Nota belum lunas: pilih Potong Tagihan atau Tukar Barang. Wajib approval Admin.',
-                        style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                       ),
                       if (_resolution == 'refund_transfer') ...[
                         const SizedBox(height: 12),
@@ -627,14 +615,14 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                           controller: _refundAccountController,
                           decoration: const InputDecoration(
                             labelText: 'Rekening Tujuan Refund Toko',
-                            hintText: 'Contoh: BRI 1234-01-000123 a.n. Toko Makmur',
+                            hintText: 'BRI / BCA + No. Rekening + Atas Nama',
                           ),
                         ),
                       ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
                 // Items Selection
                 SculptedCard(
@@ -644,8 +632,8 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                     children: [
                       Text(
                         _returnType == 'delivery'
-                            ? 'Pilih Barang Diretur'
-                            : 'Pilih Barang (Opsional untuk Retur Tagihan)',
+                            ? 'Barang Diretur'
+                            : 'Barang Diretur (Opsional)',
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 13.5,
@@ -655,7 +643,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                       const SizedBox(height: 10),
                       if (order.items.isEmpty)
                         Text(
-                          'Tidak ada rincian item pada nota ini.',
+                          'Tidak ada rincian item.',
                           style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                         )
                       else
@@ -666,26 +654,21 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
 
                 // Direct Billing Adjustment (billing mode & no items selected)
                 if (_returnType == 'billing' && _selectedItemsTotalQty == 0) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   SculptedCard(
                     padding: const EdgeInsets.all(14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Nominal Penyesuaian Tagihan',
+                          'Nominal Potongan Tagihan',
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
                             fontSize: 13.5,
                             color: AppColors.textPrimary,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Isi nominal potongan jika koreksi tagihan tidak merujuk item tertentu.',
-                          style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-                        ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
                         TextField(
                           controller: _adjustmentController,
                           keyboardType: TextInputType.number,
@@ -711,7 +694,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                     ),
                   ),
                 ],
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
                 // Reason, Notes & Photo
                 SculptedCard(
@@ -720,7 +703,7 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Alasan Retur',
+                        'Alasan & Bukti',
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 13.5,
@@ -728,53 +711,51 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: presetReasons.map((preset) {
-                          final active = _reasonController.text.trim() == preset;
-                          return TactileFilterChip(
-                            label: preset,
-                            selected: active,
-                            onTap: () => setState(() => _reasonController.text = preset),
-                          );
-                        }).toList(),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: presetReasons.map((preset) {
+                            final active = _reasonController.text.trim() == preset;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: TactileFilterChip(
+                                label: preset,
+                                selected: active,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _reasonController.text = preset);
+                                },
+                              ),
+                            );
+                          }).toList(),
+                        ),
                       ),
                       const SizedBox(height: 10),
                       TextField(
                         controller: _reasonController,
                         onChanged: (_) => setState(() {}),
                         decoration: const InputDecoration(
-                          labelText: 'Alasan utama',
-                          hintText: 'Tulis alasan retur secara singkat...',
+                          labelText: 'Alasan retur',
+                          hintText: 'Pilih di atas atau ketik alasan...',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _notesController,
+                        maxLines: 2,
+                        decoration: const InputDecoration(
+                          labelText: 'Catatan (Opsional)',
+                          hintText: 'Keterangan singkat kondisi barang/nota',
                         ),
                       ),
                       const SizedBox(height: 12),
-                      TextField(
-                        controller: _notesController,
-                        maxLines: 3,
-                        decoration: const InputDecoration(
-                          labelText: 'Kronologi / Catatan (Opsional)',
-                          hintText: 'Contoh: 2 pack kardus basah saat tiba di toko',
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        'Foto Bukti Barang / Nota (Opsional)',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         children: [
                           OutlinedButton.icon(
                             icon: const Icon(Icons.camera_alt_outlined, size: 17),
-                            label: const Text('Kamera'),
+                            label: const Text('Foto Kamera'),
                             onPressed: () => _pickPhoto(ImageSource.camera),
                           ),
                           OutlinedButton.icon(
@@ -895,17 +876,22 @@ class _StepperButton extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
-        onTap: enabled ? onTap : null,
+        onTap: enabled
+            ? () {
+                HapticFeedback.selectionClick();
+                onTap();
+              }
+            : null,
         child: Container(
-          width: 38,
-          height: 38,
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: AppColors.border),
           ),
           child: Icon(
             icon,
-            size: 18,
+            size: 19,
             color: enabled ? AppColors.textPrimary : AppColors.textMuted,
           ),
         ),
