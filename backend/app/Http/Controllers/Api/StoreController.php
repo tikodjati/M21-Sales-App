@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Store;
 use App\Services\StoreProductHistoryService;
+use App\Services\StoreProductRecommendationService;
 use Illuminate\Http\Request;
 
 class StoreController extends Controller
@@ -159,6 +160,39 @@ class StoreController extends Controller
             'summary' => $history['summary'],
             'data' => $history['products'],
             'recent_transactions' => $history['recent_transactions'],
+        ]);
+    }
+
+    /**
+     * GET /api/stores/{id}/recommendations
+     * Sistem Pendukung Keputusan (SPK) rekomendasi produk yang dapat ditawarkan ke toko.
+     * BR-01: Sales hanya boleh melihat rekomendasi untuk toko binaannya sendiri; Admin bebas semua toko.
+     */
+    public function recommendations(
+        $id,
+        Request $request,
+        StoreProductRecommendationService $recommendationService
+    ) {
+        $store = Store::findOrFail($id);
+        $user = $request->user();
+
+        if ($user->role !== 'admin' && (int) $store->user_id !== (int) $user->id) {
+            return response()->json([
+                'message' => 'Akses ditolak. Anda hanya dapat melihat rekomendasi untuk toko binaan Anda sendiri.',
+            ], 403);
+        }
+
+        $limit = max(1, min(20, (int) $request->query('limit', 8)));
+        $result = $recommendationService->getForStore($store, $limit);
+
+        return response()->json([
+            'store' => [
+                'id' => $store->id,
+                'store_name' => $store->store_name,
+                'owner_name' => $store->owner_name,
+            ],
+            'meta' => $result['meta'],
+            'data' => $result['recommendations'],
         ]);
     }
 

@@ -58,6 +58,86 @@
     </div>
   </section>
 
+  @if (!empty($recommendations))
+    <section class="card card-flush" aria-labelledby="smart-rec-heading">
+      <header class="card-header">
+        <div>
+          <h2 id="smart-rec-heading" class="card-title">Rekomendasi Penawaran Produk (SPK)</h2>
+          <div class="text-muted" style="font-size:12px; margin-top:2px;">
+            {{ $recommendationMeta['mode_label'] ?? 'Berbasis histori transaksi' }}
+            @if (!empty($recommendationMeta['signals_used']))
+              &middot; Sinyal: {{ implode(', ', $recommendationMeta['signals_used']) }}
+            @endif
+          </div>
+        </div>
+        <span class="text-muted tabular" style="font-size:12px;">
+          {{ count($recommendations) }} saran penawaran
+        </span>
+      </header>
+      <div class="table-scroll" role="region" aria-label="Tabel rekomendasi produk untuk ditawarkan ke toko" tabindex="0">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Produk</th>
+              <th scope="col">Strategi</th>
+              <th scope="col">Alasan Rekomendasi</th>
+              <th scope="col" class="text-right">Saran Penawaran</th>
+              <th scope="col" class="text-right">Skor SPK</th>
+            </tr>
+          </thead>
+          <tbody>
+            @foreach ($recommendations as $rec)
+              @php
+                $strategyTone = match ($rec['strategy']) {
+                    'restock' => 'info',
+                    'cross_sell' => 'success',
+                    'category_fit' => 'warning',
+                    default => '',
+                };
+              @endphp
+              <tr>
+                <td>
+                  <div class="fw-600" style="color:var(--text-primary);">{{ $rec['product_name'] }}</div>
+                  <div class="prod-meta-row">
+                    @if (!empty($rec['sku']))
+                      <span class="sku-tag">{{ $rec['sku'] }}</span>
+                    @endif
+                    @if (!empty($rec['category']))
+                      <span class="cat-tag">{{ $rec['category'] }}</span>
+                    @endif
+                    @if (!empty($rec['principle']))
+                      <span class="text-muted" style="font-size:11.5px;">{{ $rec['principle'] }}</span>
+                    @endif
+                  </div>
+                </td>
+                <td>
+                  <span class="status-inline {{ $strategyTone }}">
+                    <span class="status-dot" aria-hidden="true"></span>{{ $rec['strategy_label'] }}
+                  </span>
+                </td>
+                <td style="max-width:340px; color:var(--text-secondary); font-size:12.5px; line-height:1.45;">
+                  {{ $rec['reason'] }}
+                </td>
+                <td class="text-right tabular">
+                  <div class="fw-600" style="color:var(--text-primary);">
+                    {{ $rec['suggested_quantity'] }} {{ strtoupper($rec['suggested_unit']) }}
+                  </div>
+                  <div class="text-muted" style="font-size:11.5px;">
+                    Rp {{ number_format($rec['current_price'], 0, ',', '.') }}/{{ strtoupper($rec['suggested_unit']) }}
+                  </div>
+                </td>
+                <td class="text-right tabular">
+                  <div class="fw-600" style="color:var(--text-primary);">{{ $rec['score'] }}/100</div>
+                  <div class="text-muted" style="font-size:11.5px;">{{ $rec['priority_label'] }}</div>
+                </td>
+              </tr>
+            @endforeach
+          </tbody>
+        </table>
+      </div>
+    </section>
+  @endif
+
   <nav class="view-tabs" aria-label="Filter periode riwayat pembelian">
     @foreach (\App\Services\StoreProductHistoryService::PERIODS as $pKey => $pLabel)
       <a href="{{ route('admin.stores.show', ['store' => $store, 'period' => $pKey, 'q' => $search]) }}"

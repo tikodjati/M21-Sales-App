@@ -5,6 +5,7 @@ import '../core/constants/api_endpoints.dart';
 import '../core/network/api_client.dart';
 import '../data/models/store_model.dart';
 import '../data/models/store_product_history_model.dart';
+import '../data/models/store_product_recommendation_model.dart';
 
 class StoreProvider extends ChangeNotifier {
   final ApiClient _apiClient;
@@ -14,6 +15,9 @@ class StoreProvider extends ChangeNotifier {
   final Map<String, StoreProductHistoryResult> _historyCache = {};
   final Set<String> _loadingHistoryKeys = {};
   final Map<String, String> _historyErrors = {};
+  final Map<int, StoreProductRecommendationResult> _recommendationsCache = {};
+  final Set<int> _loadingRecommendationIds = {};
+  final Map<int, String> _recommendationErrors = {};
 
   StoreProvider(this._apiClient);
 
@@ -37,10 +41,24 @@ class StoreProvider extends ChangeNotifier {
     return _historyErrors[_historyKey(storeId, period)];
   }
 
+  StoreProductRecommendationResult? recommendationsForStore(int storeId) {
+    return _recommendationsCache[storeId];
+  }
+
+  bool isLoadingRecommendations(int storeId) {
+    return _loadingRecommendationIds.contains(storeId);
+  }
+
+  String? recommendationErrorForStore(int storeId) {
+    return _recommendationErrors[storeId];
+  }
+
   void invalidateStoreHistory(int storeId) {
     final prefix = '$storeId:';
     _historyCache.removeWhere((key, _) => key.startsWith(prefix));
     _historyErrors.removeWhere((key, _) => key.startsWith(prefix));
+    _recommendationsCache.remove(storeId);
+    _recommendationErrors.remove(storeId);
     notifyListeners();
   }
 
@@ -51,7 +69,56 @@ class StoreProvider extends ChangeNotifier {
     _historyCache.clear();
     _loadingHistoryKeys.clear();
     _historyErrors.clear();
+    _recommendationsCache.clear();
+    _loadingRecommendationIds.clear();
+    _recommendationErrors.clear();
     notifyListeners();
+  }
+
+  /// Mengambil rekomendasi produk cerdas (SPK) yang dapat ditawarkan ke toko tertentu.
+  Future<StoreProductRecommendationResult?> fetchStoreRecommendations(
+    int storeId, {
+    int limit = 8,
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _recommendationsCache.containsKey(storeId)) {
+      return _recommendationsCache[storeId];
+    }
+    if (_loadingRecommendationIds.contains(storeId)) {
+      return null;
+    }
+
+    _loadingRecommendationIds.add(storeId);
+    _recommendationErrors.remove(storeId);
+    notifyListeners();
+
+    try {
+      final response = await _apiClient.dio.get(
+        ApiEndpoints.storeRecommendations(storeId),
+        queryParameters: {'limit': limit},
+      );
+      if (response.statusCode == 200 && response.data is Map) {
+        final result = StoreProductRecommendationResult.fromJson(
+          Map<String, dynamic>.from(response.data as Map),
+        );
+        _recommendationsCache[storeId] = result;
+        return result;
+      }
+      _recommendationErrors[storeId] = 'Gagal memuat rekomendasi produk.';
+      return null;
+    } on DioException catch (e) {
+      _recommendationErrors[storeId] = ApiClient.extractErrorMessage(
+        e,
+        fallback: 'Gagal memuat rekomendasi produk.',
+      );
+      return null;
+    } catch (e) {
+      _recommendationErrors[storeId] = 'Terjadi kesalahan: $e';
+      return null;
+    } finally {
+      _loadingRecommendationIds.remove(storeId);
+      notifyListeners();
+    }
   }
 
   /// Mengambil riwayat produk yang pernah dibeli oleh toko tertentu.

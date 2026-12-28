@@ -5,24 +5,34 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/store_model.dart';
 import '../../../data/models/store_product_history_model.dart';
+import '../../../data/models/store_product_recommendation_model.dart';
 import '../../../providers/store_provider.dart';
 import '../../widgets/app_ui_components.dart';
 
 class StoreProductHistorySheet extends StatefulWidget {
   final StoreModel store;
+  final int initialTab;
 
   const StoreProductHistorySheet({
     super.key,
     required this.store,
+    this.initialTab = 0,
   });
 
-  static Future<void> show(BuildContext context, StoreModel store) {
+  static Future<void> show(
+    BuildContext context,
+    StoreModel store, {
+    int initialTab = 0,
+  }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => StoreProductHistorySheet(store: store),
+      builder: (_) => StoreProductHistorySheet(
+        store: store,
+        initialTab: initialTab,
+      ),
     );
   }
 
@@ -38,18 +48,22 @@ class _StoreProductHistorySheetState extends State<StoreProductHistorySheet> {
   ];
 
   final TextEditingController _searchController = TextEditingController();
+  late int _activeTab; // 0 = Riwayat Beli, 1 = Rekomendasi
   String _selectedPeriod = 'all';
   String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
+    _activeTab = widget.initialTab.clamp(0, 1);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<StoreProvider>().fetchStoreProductHistory(
-            widget.store.id,
-            period: _selectedPeriod,
-          );
+      final storeProvider = context.read<StoreProvider>();
+      storeProvider.fetchStoreProductHistory(
+        widget.store.id,
+        period: _selectedPeriod,
+      );
+      storeProvider.fetchStoreRecommendations(widget.store.id);
     });
   }
 
@@ -68,6 +82,14 @@ class _StoreProductHistorySheetState extends State<StoreProductHistorySheet> {
         );
   }
 
+  void _selectTab(int index) {
+    if (_activeTab == index) return;
+    setState(() => _activeTab = index);
+    if (index == 1) {
+      context.read<StoreProvider>().fetchStoreRecommendations(widget.store.id);
+    }
+  }
+
   List<StoreProductHistoryItem> _filterItems(List<StoreProductHistoryItem> items) {
     final q = _searchQuery.trim().toLowerCase();
     if (q.isEmpty) return items;
@@ -81,6 +103,19 @@ class _StoreProductHistorySheetState extends State<StoreProductHistorySheet> {
       ].join(' ').toLowerCase();
       return haystack.contains(q);
     }).toList();
+  }
+
+  Color _strategyColor(String strategy) {
+    switch (strategy) {
+      case 'restock':
+        return AppColors.primary;
+      case 'cross_sell':
+        return AppColors.success;
+      case 'category_fit':
+        return AppColors.warning;
+      default:
+        return AppColors.textSecondary;
+    }
   }
 
   Widget _buildProductCard(StoreProductHistoryItem item) {
@@ -162,14 +197,110 @@ class _StoreProductHistorySheetState extends State<StoreProductHistorySheet> {
     );
   }
 
+  Widget _buildRecommendationCard(StoreProductRecommendationItem item) {
+    final strategyColor = _strategyColor(item.strategy);
+
+    return SculptedCard(
+      radius: 10,
+      padding: const EdgeInsets.all(13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                Text(
+                  item.productName,
+                  style: TextStyle(
+                    fontFamily: AppTheme.displayFontFamily,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                Text(
+                  'Skor ${item.score}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: strategyColor,
+                    fontFeatures: AppTheme.tabularFigures,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 5),
+          StatusDotLabel(
+            label: item.strategyLabel,
+            color: strategyColor,
+          ),
+          if (item.reason.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              item.reason,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                Text(
+                  'Saran: ${item.suggestedQuantity} ${item.suggestedUnitLabel}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textMuted,
+                    fontFeatures: AppTheme.tabularFigures,
+                  ),
+                ),
+                Text(
+                  '${CurrencyFormatter.format(item.currentPrice)}/${item.suggestedUnitLabel}',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                    fontFeatures: AppTheme.tabularFigures,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final storeProvider = context.watch<StoreProvider>();
     final history = storeProvider.historyForStore(widget.store.id, period: _selectedPeriod);
-    final isLoading = storeProvider.isLoadingHistory(widget.store.id, period: _selectedPeriod);
-    final error = storeProvider.historyErrorForStore(widget.store.id, period: _selectedPeriod);
+    final isLoadingHistory =
+        storeProvider.isLoadingHistory(widget.store.id, period: _selectedPeriod);
+    final historyError =
+        storeProvider.historyErrorForStore(widget.store.id, period: _selectedPeriod);
     final allItems = history?.products ?? const <StoreProductHistoryItem>[];
     final filteredItems = _filterItems(allItems);
+
+    final recResult = storeProvider.recommendationsForStore(widget.store.id);
+    final isLoadingRecs = storeProvider.isLoadingRecommendations(widget.store.id);
+    final recError = storeProvider.recommendationErrorForStore(widget.store.id);
+    final recItems = recResult?.recommendations ?? const <StoreProductRecommendationItem>[];
 
     return DraggableScrollableSheet(
       initialChildSize: 0.78,
@@ -225,7 +356,9 @@ class _StoreProductHistorySheetState extends State<StoreProductHistorySheet> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                'Riwayat Produk Pernah Dibeli',
+                                _activeTab == 0
+                                    ? 'Riwayat Produk Pernah Dibeli'
+                                    : 'Rekomendasi Penawaran Cerdas',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: AppColors.textMuted,
@@ -242,49 +375,73 @@ class _StoreProductHistorySheetState extends State<StoreProductHistorySheet> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (int i = 0; i < _periodOptions.length; i++) ...[
-                            if (i > 0) const SizedBox(width: 8),
-                            TactileFilterChip(
-                              label: _periodOptions[i].value,
-                              selected: _selectedPeriod == _periodOptions[i].key,
-                              onTap: () => _selectPeriod(_periodOptions[i].key),
-                            ),
-                          ],
-                        ],
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: TactileSegmentedControl(
+                        labels: const ['Riwayat Beli', 'Rekomendasi'],
+                        selectedIndex: _activeTab,
+                        onChanged: _selectTab,
                       ),
                     ),
-                    if (history != null && history.summary.totalOrders > 0) ...[
+                    if (_activeTab == 0) ...[
+                      const SizedBox(height: 10),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (int i = 0; i < _periodOptions.length; i++) ...[
+                              if (i > 0) const SizedBox(width: 8),
+                              TactileFilterChip(
+                                label: _periodOptions[i].value,
+                                selected: _selectedPeriod == _periodOptions[i].key,
+                                onTap: () => _selectPeriod(_periodOptions[i].key),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (history != null && history.summary.totalOrders > 0) ...[
+                        const SizedBox(height: 10),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Text(
+                            '${history.summary.uniqueProducts} produk · ${history.summary.totalOrders} nota · ${CurrencyFormatter.format(history.summary.totalSpent)}',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textSecondary,
+                              fontFeatures: AppTheme.tabularFigures,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (allItems.length > 3) ...[
+                        const SizedBox(height: 10),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: TactileSearchField(
+                            controller: _searchController,
+                            hintText: 'Cari nama produk atau SKU...',
+                            query: _searchQuery,
+                            onChanged: (value) => setState(() => _searchQuery = value),
+                            onClear: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          ),
+                        ),
+                      ],
+                    ] else if (recResult != null && recItems.isNotEmpty) ...[
                       const SizedBox(height: 10),
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: Text(
-                          '${history.summary.uniqueProducts} produk · ${history.summary.totalOrders} nota · ${CurrencyFormatter.format(history.summary.totalSpent)}',
+                          '${recResult.meta.modeLabel} · ${recItems.length} saran',
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textSecondary,
-                            fontFeatures: AppTheme.tabularFigures,
                           ),
-                        ),
-                      ),
-                    ],
-                    if (allItems.length > 3) ...[
-                      const SizedBox(height: 10),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: TactileSearchField(
-                          controller: _searchController,
-                          hintText: 'Cari nama produk atau SKU...',
-                          query: _searchQuery,
-                          onChanged: (value) => setState(() => _searchQuery = value),
-                          onClear: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                          },
                         ),
                       ),
                     ],
@@ -292,14 +449,22 @@ class _StoreProductHistorySheetState extends State<StoreProductHistorySheet> {
                 ),
               ),
               Expanded(
-                child: _buildBody(
-                  scrollController: scrollController,
-                  storeProvider: storeProvider,
-                  isLoading: isLoading,
-                  error: error,
-                  allItems: allItems,
-                  filteredItems: filteredItems,
-                ),
+                child: _activeTab == 0
+                    ? _buildHistoryBody(
+                        scrollController: scrollController,
+                        storeProvider: storeProvider,
+                        isLoading: isLoadingHistory,
+                        error: historyError,
+                        allItems: allItems,
+                        filteredItems: filteredItems,
+                      )
+                    : _buildRecommendationsBody(
+                        scrollController: scrollController,
+                        storeProvider: storeProvider,
+                        isLoading: isLoadingRecs,
+                        error: recError,
+                        items: recItems,
+                      ),
               ),
             ],
           ),
@@ -308,7 +473,7 @@ class _StoreProductHistorySheetState extends State<StoreProductHistorySheet> {
     );
   }
 
-  Widget _buildBody({
+  Widget _buildHistoryBody({
     required ScrollController scrollController,
     required StoreProvider storeProvider,
     required bool isLoading,
@@ -374,6 +539,57 @@ class _StoreProductHistorySheetState extends State<StoreProductHistorySheet> {
         return Padding(
           padding: EdgeInsets.only(bottom: index == filteredItems.length - 1 ? 0 : 10),
           child: _buildProductCard(filteredItems[index]),
+        );
+      },
+    );
+  }
+
+  Widget _buildRecommendationsBody({
+    required ScrollController scrollController,
+    required StoreProvider storeProvider,
+    required bool isLoading,
+    required String? error,
+    required List<StoreProductRecommendationItem> items,
+  }) {
+    if (isLoading && items.isEmpty) {
+      return const StateFeedbackView(
+        isLoading: true,
+        icon: Icons.auto_graph_rounded,
+        title: 'Menganalisis rekomendasi produk',
+        description: 'Menghitung pola restock dan kecocokan produk untuk toko ini.',
+      );
+    }
+
+    if (error != null && items.isEmpty) {
+      return StateFeedbackView(
+        icon: Icons.cloud_off_outlined,
+        iconColor: AppColors.danger,
+        title: 'Gagal memuat rekomendasi',
+        description: error,
+        actionLabel: 'Coba Lagi',
+        onAction: () => storeProvider.fetchStoreRecommendations(
+          widget.store.id,
+          forceRefresh: true,
+        ),
+      );
+    }
+
+    if (items.isEmpty) {
+      return StateFeedbackView(
+        icon: Icons.inventory_2_outlined,
+        title: 'Belum ada saran produk',
+        description: 'Rekomendasi akan muncul setelah produk aktif tersedia di katalog.',
+      );
+    }
+
+    return ListView.builder(
+      controller: scrollController,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        return Padding(
+          padding: EdgeInsets.only(bottom: index == items.length - 1 ? 0 : 10),
+          child: _buildRecommendationCard(items[index]),
         );
       },
     );

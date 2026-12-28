@@ -175,6 +175,55 @@ class _MockApiAdapter implements HttpClientAdapter {
         'is_fully_paid': isFullyPaid,
         'remaining_amount': newRemaining,
       };
+    } else if (RegExp(r'/stores/\d+/recommendations$').hasMatch(options.path)) {
+      body = {
+        'store': {
+          'id': 1,
+          'store_name': 'Toko Sembako Berkah Malioboro',
+          'owner_name': 'H. Ahmad Subandi',
+        },
+        'meta': {
+          'mode': 'personalized',
+          'mode_label': 'Berbasis Histori Toko & Pola Belanja',
+          'signals_used': ['Siklus Restock', 'Cross-Sell Toko Lain'],
+          'restock_count': 1,
+          'new_offer_count': 1,
+        },
+        'data': [
+          {
+            'product_id': 1,
+            'product_name': 'Kopi M21 Signature Blend',
+            'sku': 'KOP-M21',
+            'principle': 'M21 FOOD',
+            'category': 'BEVERAGE',
+            'strategy': 'restock',
+            'strategy_label': 'Restock Rutin',
+            'score': 89,
+            'priority': 'high',
+            'priority_label': 'Prioritas Tinggi',
+            'reason': 'Biasanya restock tiap ~14 hari · Terakhir beli 18 hari lalu (2 BOX)',
+            'suggested_unit': 'box',
+            'suggested_quantity': 2,
+            'current_price': 520000,
+          },
+          {
+            'product_id': 2,
+            'product_name': 'Teh Celup M21 Melati',
+            'sku': 'TEH-M21',
+            'principle': 'M21 FOOD',
+            'category': 'BEVERAGE',
+            'strategy': 'cross_sell',
+            'strategy_label': 'Tawaran Baru',
+            'score': 78,
+            'priority': 'medium',
+            'priority_label': 'Direkomendasikan',
+            'reason': 'Sering dibeli bersamaan dengan Kopi M21 Signature Blend di 3 toko lain',
+            'suggested_unit': 'pack',
+            'suggested_quantity': 1,
+            'current_price': 80000,
+          },
+        ],
+      };
     } else if (RegExp(r'/stores/\d+/product-history$').hasMatch(options.path)) {
       final period = (options.queryParameters['period'] ?? 'all').toString();
       final allItems = [
@@ -1860,6 +1909,8 @@ void main() {
     expect(find.text('Pesan Lagi'), findsOneWidget); // hanya untuk produk aktif
     expect(find.text('Produk tidak lagi tersedia di katalog aktif'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Pesan Lagi'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Pesan Lagi'));
     await tester.pumpAndSettle();
 
@@ -1871,5 +1922,73 @@ void main() {
 
     expect(find.text('Item Pesanan (1)'), findsOneWidget);
     expect(find.textContaining('2 box x Rp 520.000'), findsOneWidget);
+  });
+
+  testWidgets('Smart SPK recommendations render in StoreProductHistorySheet and CreateOrderScreen with 1-tap Tawarkan', (tester) async {
+    // 1. Tab Rekomendasi pada StoreProductHistorySheet di 360px & 200% font scale
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        const StoreListScreen(),
+        size: const Size(360, 780),
+        textScale: 2.0,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Riwayat').first,
+      150,
+      scrollable: find.byType(Scrollable).at(1),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Riwayat').first);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Rekomendasi'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rekomendasi Penawaran Cerdas'), findsOneWidget);
+    expect(find.text('Restock Rutin'), findsOneWidget);
+    expect(find.text('Skor 89'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Tutup'));
+    await tester.pumpAndSettle();
+
+    // 2. Tab Rekomendasi di CreateOrderScreen + aksi 1-tap Tawarkan -> pre-fill PACK qty 1
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        CreateOrderScreen(store: sampleStore),
+        size: const Size(390, 844),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rekomendasi (2)'), findsOneWidget);
+    await tester.tap(find.text('Rekomendasi (2)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rekomendasi Penawaran Cerdas'), findsOneWidget);
+    expect(find.text('Restock Rutin'), findsOneWidget);
+    expect(find.text('Tawaran Baru'), findsOneWidget);
+    expect(find.text('Restock'), findsOneWidget);
+    expect(find.text('Tawarkan'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Tawarkan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tawarkan'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Harga per PACK: Rp 80.000'), findsOneWidget);
+    await tester.tap(find.text('Tambah ke Order'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Item Pesanan (1)'), findsOneWidget);
+    expect(find.textContaining('1 pack x Rp 80.000'), findsOneWidget);
   });
 }

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\StoreProductHistoryService;
+use App\Services\StoreProductRecommendationService;
 use Illuminate\Http\Request;
 
 class StoreController extends Controller
@@ -37,13 +38,18 @@ class StoreController extends Controller
         return view('admin.stores.index', compact('stores', 'salesUsers', 'search', 'salesId'));
     }
 
-    public function show(Request $request, Store $store, StoreProductHistoryService $historyService)
-    {
+    public function show(
+        Request $request,
+        Store $store,
+        StoreProductHistoryService $historyService,
+        StoreProductRecommendationService $recommendationService
+    ) {
         $store->load(['user', 'orders.payment', 'orders.returns']);
 
         $period = (string) $request->query('period', 'all');
         $search = trim((string) $request->query('q', ''));
         $history = $historyService->getForStore($store, $period, $search);
+        $recResult = $recommendationService->getForStore($store, 6);
 
         $unpaidTotal = 0.0;
         $hasOverdue = false;
@@ -67,6 +73,8 @@ class StoreController extends Controller
             'summary' => $history['summary'],
             'products' => $history['products'],
             'recentTransactions' => $history['recent_transactions'],
+            'recommendations' => $recResult['recommendations'],
+            'recommendationMeta' => $recResult['meta'],
             'unpaidTotal' => round($unpaidTotal, 2),
             'hasOverdue' => $hasOverdue,
         ]);

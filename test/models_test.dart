@@ -4,6 +4,7 @@ import 'package:m21_sales_app/data/models/order_return_model.dart';
 import 'package:m21_sales_app/data/models/payment_model.dart';
 import 'package:m21_sales_app/data/models/store_model.dart';
 import 'package:m21_sales_app/data/models/store_product_history_model.dart';
+import 'package:m21_sales_app/data/models/store_product_recommendation_model.dart';
 import 'package:m21_sales_app/data/models/user_model.dart';
 
 void main() {
@@ -249,6 +250,57 @@ void main() {
       expect(result.products.first.isActive, isTrue);
       expect(result.products.last.isActive, isFalse);
       expect(result.products.last.netQuantity, 8);
+    });
+
+    test('StoreProductRecommendationResult deserializes meta and scored recommendations cleanly', () {
+      final result = StoreProductRecommendationResult.fromJson({
+        'meta': {
+          'mode': 'personalized',
+          'mode_label': 'Berbasis Histori Toko & Pola Belanja',
+          'signals_used': ['Siklus Restock', 'Cross-Sell Toko Lain'],
+          'restock_count': 1,
+          'new_offer_count': 1,
+        },
+        'data': [
+          {
+            'product_id': 1,
+            'product_name': 'Kopi M21 Signature Blend',
+            'sku': 'KOP-M21',
+            'strategy': 'restock',
+            'strategy_label': 'Restock Rutin',
+            'score': 89,
+            'priority': 'high',
+            'priority_label': 'Prioritas Tinggi',
+            'reason': 'Biasanya restock tiap ~14 hari · Terakhir beli 18 hari lalu',
+            'suggested_unit': 'BOX',
+            'suggested_quantity': 2,
+            'current_price': '520000',
+          },
+          {
+            'product_id': 2,
+            'product_name': 'Teh Celup M21 Melati',
+            'strategy': 'cross_sell',
+            'strategy_label': 'Tawaran Baru',
+            'score': 78,
+            'priority': 'medium',
+            'priority_label': 'Direkomendasikan',
+            'reason': 'Sering dibeli bersamaan dengan Kopi M21 di 3 toko lain',
+            'suggested_unit': 'pack',
+            'suggested_quantity': 1,
+            'current_price': 80000,
+          },
+        ],
+      });
+
+      expect(result.meta.mode, 'personalized');
+      expect(result.meta.signalsUsed, hasLength(2));
+      expect(result.recommendations, hasLength(2));
+      expect(result.recommendations.first.isRestock, isTrue);
+      expect(result.recommendations.first.isHighPriority, isTrue);
+      expect(result.recommendations.first.suggestedUnitLabel, 'BOX');
+      expect(result.recommendations.first.score, 89);
+      expect(result.recommendations.last.strategy, 'cross_sell');
+      expect(result.recommendations.last.currentPrice, 80000);
     });
   });
 }
