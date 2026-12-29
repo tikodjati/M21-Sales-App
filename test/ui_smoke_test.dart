@@ -2108,4 +2108,52 @@ void main() {
     expect(find.text('Toko Luar Jadwal Jumat'), findsOneWidget);
     expect(find.text('Deviasi'), findsWidgets);
   });
+
+  testWidgets('MapLocationPickerScreen search finds place and moves pin safely at 360px and 200% font scale', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    // 1. Direct coordinate paste works offline without hitting network
+    final direct = await MapLocationPickerScreen.searchLocations('-7.7892845, 110.3910442');
+    expect(direct, hasLength(1));
+    expect(direct.first.latitude, closeTo(-7.7892845, 1e-6));
+    expect(direct.first.longitude, closeTo(110.3910442, 1e-6));
+
+    // 2. Search menu renders cleanly and updates pin + address when selecting a result
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        MapLocationPickerScreen(
+          initialLatitude: -7.7956,
+          initialLongitude: 110.3695,
+          tileProvider: _OfflineTestTileProvider(),
+          reverseGeocode: (lat, lon) async => lat < -7.78
+              ? 'Pasar Beringharjo, Jl. Margo Mulyo, Yogyakarta'
+              : 'Jl. Kaliurang KM 5, Sleman, DIY',
+          placeSearch: (query) async => [
+            const MapSearchResult(
+              title: 'Pasar Beringharjo',
+              subtitle: 'Pasar Beringharjo, Jl. Margo Mulyo, Yogyakarta',
+              latitude: -7.7988,
+              longitude: 110.3659,
+            ),
+          ],
+        ),
+        size: const Size(360, 780),
+        textScale: 2.0,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'Beringharjo');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pasar Beringharjo'), findsOneWidget);
+    await tester.tap(find.text('Pasar Beringharjo'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('-7.798800, 110.365900'), findsOneWidget);
+    expect(find.text('Pasar Beringharjo, Jl. Margo Mulyo, Yogyakarta'), findsOneWidget);
+  });
 }

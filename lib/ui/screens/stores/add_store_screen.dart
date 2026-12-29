@@ -14,12 +14,14 @@ import 'map_location_picker_screen.dart';
 class AddStoreScreen extends StatefulWidget {
   final Future<Position?> Function()? positionFetcher;
   final Future<String?> Function(double lat, double lon)? mapReverseGeocode;
+  final Future<List<MapSearchResult>> Function(String query)? mapPlaceSearch;
   final TileProvider? mapTileProvider;
 
   const AddStoreScreen({
     super.key,
     this.positionFetcher,
     this.mapReverseGeocode,
+    this.mapPlaceSearch,
     this.mapTileProvider,
   });
 
@@ -144,6 +146,7 @@ class _AddStoreScreenState extends State<AddStoreScreen> {
           initialLatitude: initialLat,
           initialLongitude: initialLong,
           reverseGeocode: widget.mapReverseGeocode,
+          placeSearch: widget.mapPlaceSearch,
           tileProvider: widget.mapTileProvider,
         ),
       ),
