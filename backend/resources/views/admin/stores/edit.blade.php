@@ -47,12 +47,39 @@
         </div>
       </div>
 
-      <div class="field">
-        <label for="phone_number">Nomor Telepon / WhatsApp *</label>
-        <input id="phone_number" name="phone_number" type="text" class="input tabular" value="{{ old('phone_number', $store->phone_number) }}" @error('phone_number') aria-invalid="true" aria-describedby="phone_number-error" @enderror required>
-        @error('phone_number')
-          <p id="phone_number-error" class="field-error" role="alert">{{ $message }}</p>
-        @enderror
+      <div class="form-grid">
+        <div class="field">
+          <label for="store_code">Kode Toko</label>
+          <input id="store_code" name="store_code" type="text" class="input tabular" value="{{ old('store_code', $store->store_code) }}" placeholder="mis. JOG-000747" @error('store_code') aria-invalid="true" aria-describedby="store_code-error" @enderror>
+          @error('store_code')
+            <p id="store_code-error" class="field-error" role="alert">{{ $message }}</p>
+          @enderror
+        </div>
+        <div class="field">
+          <label for="visit_schedule">Jadwal Kunjungan</label>
+          <select id="visit_schedule" name="visit_schedule" class="select">
+            <option value="">Belum dijadwalkan</option>
+            @foreach ($allSchedules as $sch)
+              <option value="{{ $sch }}" {{ strtoupper((string) old('visit_schedule', $store->visit_schedule)) === $sch ? 'selected' : '' }}>
+                {{ $sch }}
+              </option>
+            @endforeach
+          </select>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="phone_number">Nomor Telepon / WhatsApp</label>
+          <input id="phone_number" name="phone_number" type="text" class="input tabular" value="{{ old('phone_number', $store->phone_number) }}" @error('phone_number') aria-invalid="true" aria-describedby="phone_number-error" @enderror>
+          @error('phone_number')
+            <p id="phone_number-error" class="field-error" role="alert">{{ $message }}</p>
+          @enderror
+        </div>
+        <div class="field">
+          <label for="district">Kecamatan</label>
+          <input id="district" name="district" type="text" class="input" value="{{ old('district', $store->district) }}" placeholder="mis. GONDOKUSUMAN">
+        </div>
       </div>
 
       <div class="field">
@@ -65,19 +92,24 @@
 
       <div class="form-grid">
         <div class="field">
-          <label for="latitude">Latitude *</label>
-          <input id="latitude" name="latitude" type="text" class="input tabular" value="{{ old('latitude', $store->latitude) }}" @error('latitude') aria-invalid="true" aria-describedby="latitude-error" @enderror required>
+          <label for="latitude">Latitude</label>
+          <input id="latitude" name="latitude" type="text" class="input tabular" value="{{ old('latitude', $store->latitude) }}" @error('latitude') aria-invalid="true" aria-describedby="latitude-error" @enderror>
           @error('latitude')
             <p id="latitude-error" class="field-error" role="alert">{{ $message }}</p>
           @enderror
         </div>
         <div class="field">
-          <label for="longitude">Longitude *</label>
-          <input id="longitude" name="longitude" type="text" class="input tabular" value="{{ old('longitude', $store->longitude) }}" @error('longitude') aria-invalid="true" aria-describedby="longitude-error" @enderror required>
+          <label for="longitude">Longitude</label>
+          <input id="longitude" name="longitude" type="text" class="input tabular" value="{{ old('longitude', $store->longitude) }}" @error('longitude') aria-invalid="true" aria-describedby="longitude-error" @enderror>
           @error('longitude')
             <p id="longitude-error" class="field-error" role="alert">{{ $message }}</p>
           @enderror
         </div>
+      </div>
+
+      <div class="field">
+        <label for="maps_url">Tautan Google Maps</label>
+        <input id="maps_url" name="maps_url" type="url" class="input" value="{{ old('maps_url', $store->maps_url) }}" placeholder="https://maps.app.goo.gl/...">
       </div>
 
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">

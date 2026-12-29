@@ -12,6 +12,7 @@ import '../../../providers/visit_provider.dart';
 import '../../widgets/app_ui_components.dart';
 import '../orders/create_order_screen.dart';
 import 'add_store_screen.dart';
+import 'deviation_picker_sheet.dart';
 import 'store_product_history_sheet.dart';
 
 class StoreListScreen extends StatefulWidget {
@@ -64,6 +65,8 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
     if (q.isEmpty) return list;
     return list.where((s) {
       return s.storeName.toLowerCase().contains(q) ||
+          (s.storeCode?.toLowerCase().contains(q) ?? false) ||
+          (s.district?.toLowerCase().contains(q) ?? false) ||
           s.ownerName.toLowerCase().contains(q) ||
           s.address.toLowerCase().contains(q);
     }).toList();
@@ -77,16 +80,30 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
     ]);
   }
 
-  Future<void> _handleCheckIn(VisitProvider visitProvider, StoreModel store) async {
+  Future<void> _handleCheckIn(
+    VisitProvider visitProvider,
+    StoreProvider storeProvider,
+    StoreModel store,
+  ) async {
     if (visitProvider.isLoading) return;
-    final success = await visitProvider.checkIn(store);
+    final isDeviation = storeProvider.isDeviationStore(store.id);
+    final deviationReason = storeProvider.deviationReasonFor(store.id);
+    final success = await visitProvider.checkIn(
+      store,
+      isDeviation: isDeviation,
+      deviationReason: deviationReason,
+    );
     if (!mounted) return;
 
     if (success) {
       HapticFeedback.lightImpact();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Check-in berhasil di ${store.storeName}.'),
+          content: Text(
+            isDeviation
+                ? 'Check-in deviasi berhasil di ${store.storeName}.'
+                : 'Check-in berhasil di ${store.storeName}.',
+          ),
           backgroundColor: AppColors.success,
         ),
       );
@@ -98,6 +115,18 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
         ),
       );
     }
+  }
+
+  Future<void> _openDeviationPicker() async {
+    final picked = await DeviationPickerSheet.show(context);
+    if (!mounted || picked == null) return;
+    HapticFeedback.selectionClick();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${picked.storeName} ditambahkan sebagai Deviasi hari ini.'),
+        backgroundColor: AppColors.primary,
+      ),
+    );
   }
 
   Future<void> _confirmCancelCheckIn(VisitProvider visitProvider, StoreModel store) async {
@@ -340,18 +369,31 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
 
   Widget _buildMyStoreCard(
     StoreModel store,
+    StoreProvider storeProvider,
     VisitProvider visitProvider,
     StoreDebtSummary debtSummary,
   ) {
     final isCheckedIn = visitProvider.activeStore?.id == store.id;
     final isCheckingInThisStore = visitProvider.isCheckingInStore(store.id);
     final isCancellingThisStore = visitProvider.isCancellingStore(store.id);
+    final isDeviation = storeProvider.isDeviationStore(store.id);
+    final deviationReason = storeProvider.deviationReasonFor(store.id);
+
+    final subtitleParts = <String>[
+      if (store.storeCode != null) store.storeCode!,
+      if (store.district != null) store.district!,
+      if (store.visitSchedule != null) store.visitSchedule!,
+      if (store.storeCode == null && store.ownerName.isNotEmpty) store.ownerName,
+      if (store.phoneNumber.isNotEmpty) store.phoneNumber,
+    ];
 
     return SculptedCard(
       radius: 10,
       color: isCheckedIn ? AppColors.successSurface : AppColors.surface,
-      borderColor: isCheckedIn ? AppColors.success.withValues(alpha: 0.4) : null,
-      borderWidth: isCheckedIn ? 1.2 : 1,
+      borderColor: isCheckedIn
+          ? AppColors.success.withValues(alpha: 0.4)
+          : (isDeviation ? AppColors.warning.withValues(alpha: 0.45) : null),
+      borderWidth: (isCheckedIn || isDeviation) ? 1.2 : 1,
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -379,6 +421,11 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
+                    if (isDeviation)
+                      StatusDotLabel(
+                        label: 'Deviasi',
+                        color: AppColors.warning,
+                      ),
                     if (isCheckedIn)
                       StatusTag(
                         label: 'Sesi Check-in Aktif',
@@ -400,6 +447,14 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                       ),
                       onPressed: () => StoreProductHistorySheet.show(context, store),
                     ),
+                    if (isDeviation && !isCheckedIn)
+                      IconButton(
+                        tooltip: 'Keluarkan dari Deviasi',
+                        iconSize: 18,
+                        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                        icon: Icon(Icons.close_rounded, color: AppColors.textMuted),
+                        onPressed: () => storeProvider.removeDeviationStore(store.id),
+                      ),
                   ],
                 ),
               ],
@@ -407,11 +462,24 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
           ),
           const SizedBox(height: 2),
           Text(
-            '${store.ownerName} · ${store.phoneNumber}',
+            subtitleParts.join(' · '),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 12, color: AppColors.textMuted),
           ),
+          if (isDeviation && deviationReason != null && deviationReason.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Alasan deviasi: $deviationReason',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
+                color: AppColors.warning,
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -452,11 +520,17 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
                       )
-                    : Icon(Icons.gps_fixed, size: 16, color: AppColors.primary),
-                label: const Text('Check-in Kunjungan'),
-                onPressed: isCheckingInThisStore
+                    : Icon(
+                        store.hasCoordinates ? Icons.gps_fixed : Icons.location_off_outlined,
+                        size: 16,
+                        color: store.hasCoordinates ? AppColors.primary : AppColors.textMuted,
+                      ),
+                label: Text(
+                  store.hasCoordinates ? 'Check-in Kunjungan' : 'Koordinat belum diatur',
+                ),
+                onPressed: (!store.hasCoordinates || isCheckingInThisStore)
                     ? null
-                    : () => _handleCheckIn(visitProvider, store),
+                    : () => _handleCheckIn(visitProvider, storeProvider, store),
               ),
             )
           else
@@ -590,15 +664,20 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
     OrderProvider orderProvider,
   ) {
     final allMyStores = storeProvider.myStores;
-    final storesWithDebtCount = allMyStores
+    final hasScheduledRoute = storeProvider.hasScheduledRoute;
+    final activeRouteStores = storeProvider.activeRouteStores;
+    final offScheduleCount = storeProvider.offScheduleStores.length;
+    final scheduleMeta = storeProvider.scheduleMeta;
+
+    final storesWithDebtCount = activeRouteStores
         .where((s) => orderProvider.debtSummaryForStore(s.id).hasUnpaidDebt)
         .length;
     final effectiveOnlyDebt = _onlyWithDebt && storesWithDebtCount > 0;
     final debtFiltered = effectiveOnlyDebt
-        ? allMyStores
+        ? activeRouteStores
             .where((s) => orderProvider.debtSummaryForStore(s.id).hasUnpaidDebt)
             .toList()
-        : allMyStores;
+        : activeRouteStores;
     final filtered = _filterStores(debtFiltered);
 
     if (allMyStores.isEmpty) {
@@ -608,6 +687,29 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
         description: 'Daftarkan toko pertama Anda untuk mulai check-in kunjungan dan mengambil pesanan.',
         actionLabel: 'Tambah Toko Baru',
         onAction: _openAddStore,
+      );
+    }
+
+    if (hasScheduledRoute && activeRouteStores.isEmpty) {
+      final isSunday = scheduleMeta?.isSunday == true;
+      return RefreshIndicator(
+        onRefresh: _refreshStores,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 40, 16, 88),
+          children: [
+            StateFeedbackView(
+              icon: isSunday ? Icons.weekend_outlined : Icons.event_available_outlined,
+              title: isSunday
+                  ? 'Hari Minggu tidak ada jadwal rutin'
+                  : 'Tidak ada jadwal kunjungan (${scheduleMeta?.scheduleCode ?? 'Hari Ini'})',
+              description:
+                  'Gunakan tombol Deviasi bila Anda perlu mengunjungi outlet di luar jadwal hari ini.',
+              actionLabel: offScheduleCount > 0 ? 'Deviasi ($offScheduleCount Outlet)' : null,
+              onAction: offScheduleCount > 0 ? _openDeviationPicker : null,
+            ),
+          ],
+        ),
       );
     }
 
@@ -631,9 +733,69 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                       myStoreCount: allMyStores.length,
                       orderProvider: orderProvider,
                     ),
+                    if (hasScheduledRoute) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: SculptedCard(
+                          radius: 10,
+                          color: AppColors.surface,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 10,
+                            runSpacing: 8,
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    scheduleMeta?.scheduleCode != null
+                                        ? 'Jadwal Hari Ini: ${scheduleMeta!.scheduleCode}'
+                                        : 'Jadwal Hari Ini: Libur',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    storeProvider.deviationStores.isNotEmpty
+                                        ? '${storeProvider.todayScheduledStores.length} terjadwal · ${storeProvider.deviationStores.length} deviasi'
+                                        : '${storeProvider.todayScheduledStores.length} outlet terjadwal dari ${allMyStores.length} toko binaan',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppColors.textMuted,
+                                      fontFeatures: AppTheme.tabularFigures,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.warning,
+                                  backgroundColor: AppColors.warningSurface,
+                                  side: BorderSide(color: AppColors.warning.withValues(alpha: 0.45)),
+                                  minimumSize: const Size(44, 40),
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                ),
+                                icon: const Icon(Icons.alt_route_rounded, size: 16),
+                                label: const Text(
+                                  'Deviasi',
+                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                                ),
+                                onPressed: offScheduleCount > 0 ? _openDeviationPicker : null,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                     TactileSearchField(
                       controller: _searchController,
-                      hintText: 'Cari toko atau alamat...',
+                      hintText: 'Cari nama, kode, kecamatan, atau alamat...',
                       query: _searchQuery,
                       onChanged: (value) => setState(() => _searchQuery = value),
                       onClear: () {
@@ -648,7 +810,7 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                         child: Row(
                           children: [
                             TactileFilterChip(
-                              label: 'Semua (${allMyStores.length})',
+                              label: 'Semua (${activeRouteStores.length})',
                               selected: !effectiveOnlyDebt,
                               onTap: () => setState(() => _onlyWithDebt = false),
                             ),
@@ -697,6 +859,7 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                     padding: EdgeInsets.only(bottom: index == filtered.length - 1 ? 0 : 12),
                     child: _buildMyStoreCard(
                       store,
+                      storeProvider,
                       visitProvider,
                       orderProvider.debtSummaryForStore(store.id),
                     ),
@@ -718,6 +881,7 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                         .map(
                           (store) => _buildMyStoreCard(
                             store,
+                            storeProvider,
                             visitProvider,
                             orderProvider.debtSummaryForStore(store.id),
                           ),
@@ -744,20 +908,22 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
       );
     }
 
+    final isSingleColumn = MediaQuery.sizeOf(context).width < 656;
+
     return RefreshIndicator(
       onRefresh: _refreshStores,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 6, 18, 28),
-        children: [
-          ResponsiveConstrainedBody(
-            maxWidth: 1100,
-            padding: EdgeInsets.zero,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TactileSearchField(
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+            sliver: SliverToBoxAdapter(
+              child: ResponsiveConstrainedBody(
+                maxWidth: 1100,
+                padding: EdgeInsets.zero,
+                child: TactileSearchField(
                   controller: _searchController,
-                  hintText: 'Cari toko rekan atau alamat...',
+                  hintText: 'Cari toko rekan, kode, atau kecamatan...',
                   query: _searchQuery,
                   onChanged: (value) => setState(() => _searchQuery = value),
                   onClear: () {
@@ -765,27 +931,53 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                     setState(() => _searchQuery = '');
                   },
                 ),
-                const SizedBox(height: 12),
-                if (filtered.isEmpty)
-                  StateFeedbackView(
-                    icon: Icons.search_off_outlined,
-                    title: 'Toko rekan tidak ditemukan',
-                    description: 'Tidak ada toko rekan yang cocok dengan kata kunci "$_searchQuery".',
-                    actionLabel: 'Reset Pencarian',
-                    onAction: () {
-                      _searchController.clear();
-                      setState(() => _searchQuery = '');
-                    },
-                  )
-                else
-                  ResponsiveRowsBuilder(
+              ),
+            ),
+          ),
+          if (filtered.isEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+              sliver: SliverToBoxAdapter(
+                child: StateFeedbackView(
+                  icon: Icons.search_off_outlined,
+                  title: 'Toko rekan tidak ditemukan',
+                  description: 'Tidak ada toko rekan yang cocok dengan kata kunci "$_searchQuery".',
+                  actionLabel: 'Reset Pencarian',
+                  onAction: () {
+                    _searchController.clear();
+                    setState(() => _searchQuery = '');
+                  },
+                ),
+              ),
+            )
+          else if (isSingleColumn)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+              sliver: SliverList.builder(
+                itemCount: filtered.length,
+                itemBuilder: (context, index) {
+                  return Padding(
+                    padding: EdgeInsets.only(bottom: index == filtered.length - 1 ? 0 : 10),
+                    child: _buildOtherStoreCard(filtered[index]),
+                  );
+                },
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+              sliver: SliverToBoxAdapter(
+                child: ResponsiveConstrainedBody(
+                  maxWidth: 1100,
+                  padding: EdgeInsets.zero,
+                  child: ResponsiveRowsBuilder(
                     minTwoColumnWidth: 620,
                     minThreeColumnWidth: 1080,
                     items: filtered.map(_buildOtherStoreCard).toList(),
                   ),
-              ],
+                ),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -825,7 +1017,9 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
             child: TactileSegmentedControl(
               labels: [
-                'Toko Saya (${storeProvider.myStores.length})',
+                storeProvider.hasScheduledRoute
+                    ? 'Jadwal (${storeProvider.activeRouteStores.length})'
+                    : 'Toko Saya (${storeProvider.myStores.length})',
                 'Rekan (${storeProvider.otherStores.length})',
               ],
               selectedIndex: _selectedTabIndex,

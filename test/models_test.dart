@@ -302,5 +302,41 @@ void main() {
       expect(result.recommendations.last.strategy, 'cross_sell');
       expect(result.recommendations.last.currentPrice, 80000);
     });
+
+    test('StoreModel & ScheduleMeta handle schedule fields and nullable GPS cleanly', () {
+      final meta = ScheduleMeta.fromJson({
+        'date': '2026-12-29',
+        'day_label': 'Selasa',
+        'week_of_month': 5,
+        'cycle': '13',
+        'schedule_code': 'SELASA 13',
+        'is_sunday': false,
+      });
+      expect(meta.scheduleCode, 'SELASA 13');
+      expect(meta.weekOfMonth, 5);
+      expect(meta.isSunday, isFalse);
+
+      final store = StoreModel.fromJson({
+        'id': 10,
+        'user_id': 3,
+        'store_code': 'JOG-000747',
+        'store_name': 'PUSPO TOKO',
+        'owner_name': 'PUSPO TOKO',
+        'phone_number': null,
+        'address': 'Baciro, Gondokusuman',
+        'district': 'GONDOKUSUMAN',
+        'latitude': null,
+        'longitude': null,
+        'has_coordinates': false,
+        'visit_schedule': 'selasa 13',
+        'is_scheduled_today': true,
+      });
+      expect(store.storeCode, 'JOG-000747');
+      expect(store.district, 'GONDOKUSUMAN');
+      expect(store.phoneNumber, '');
+      expect(store.hasCoordinates, isFalse);
+      expect(store.visitSchedule, 'SELASA 13');
+      expect(store.isScheduledToday, isTrue);
+    });
   });
 }

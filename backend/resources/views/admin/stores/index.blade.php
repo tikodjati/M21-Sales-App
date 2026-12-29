@@ -5,16 +5,20 @@
 @section('content')
   <div class="page-header">
     <div>
-      <h1 class="page-title">Data Toko &amp; Teritori</h1>
-      <p class="page-subtitle">Pantau seluruh toko binaan, status piutang, dan pembagian teritori sales.</p>
+      <h1 class="page-title">Data Toko &amp; Jadwal Kunjungan</h1>
+      <p class="page-subtitle">
+        Jadwal hari ini (WIB):
+        <strong>{{ $scheduleMeta['schedule_code'] ?? 'Minggu (Libur)' }}</strong>
+        &middot; Minggu ke-{{ $scheduleMeta['week_of_month'] }} (Siklus {{ $scheduleMeta['cycle'] }})
+      </p>
     </div>
   </div>
 
   <form method="GET" action="{{ route('admin.stores.index') }}" class="toolbar" role="search">
     <label for="q-stores" class="sr-only">Cari toko</label>
-    <input id="q-stores" type="search" name="q" value="{{ $search }}" class="input" style="max-width:300px;" placeholder="Cari nama toko, PIC, telepon, atau alamat...">
+    <input id="q-stores" type="search" name="q" value="{{ $search }}" class="input" style="max-width:260px;" placeholder="Cari kode, nama toko, kecamatan...">
     <label for="sales-store-filter" class="sr-only">Filter berdasarkan sales</label>
-    <select id="sales-store-filter" name="sales_id" class="select" style="max-width:220px;">
+    <select id="sales-store-filter" name="sales_id" class="select" style="max-width:210px;">
       <option value="">Semua Sales</option>
       @foreach ($salesUsers as $sales)
         <option value="{{ $sales->id }}" {{ (string)$salesId === (string)$sales->id ? 'selected' : '' }}>
@@ -22,8 +26,21 @@
         </option>
       @endforeach
     </select>
+    <label for="schedule-store-filter" class="sr-only">Filter berdasarkan jadwal kunjungan</label>
+    <select id="schedule-store-filter" name="schedule" class="select" style="max-width:200px;">
+      <option value="">Semua Jadwal</option>
+      <option value="today" {{ $scheduleFilter === 'today' ? 'selected' : '' }}>
+        Hari Ini ({{ $scheduleMeta['schedule_code'] ?? 'Libur' }})
+      </option>
+      <option value="unscheduled" {{ $scheduleFilter === 'unscheduled' ? 'selected' : '' }}>Tanpa Jadwal</option>
+      @foreach ($allSchedules as $sch)
+        <option value="{{ $sch }}" {{ strtoupper($scheduleFilter) === $sch ? 'selected' : '' }}>
+          {{ $sch }}
+        </option>
+      @endforeach
+    </select>
     <button type="submit" class="btn btn-outline">Terapkan</button>
-    @if ($search !== '' || !empty($salesId))
+    @if ($search !== '' || !empty($salesId) || $scheduleFilter !== '')
       <a href="{{ route('admin.stores.index') }}" class="btn btn-outline">Reset</a>
     @endif
   </form>
@@ -42,9 +59,10 @@
         <table class="data-table">
           <thead>
             <tr>
-              <th scope="col">Nama Toko &amp; PIC</th>
-              <th scope="col">Alamat</th>
-              <th scope="col">Sales Penanggung Jawab</th>
+              <th scope="col">Toko &amp; Kode</th>
+              <th scope="col">Alamat &amp; Kecamatan</th>
+              <th scope="col">Jadwal</th>
+              <th scope="col">Sales</th>
               <th scope="col" class="text-right">Piutang Aktif</th>
               <th scope="col" class="text-right">Aksi</th>
             </tr>
@@ -66,20 +84,43 @@
                     }
                   }
                 }
+                $isToday = $scheduleMeta['schedule_code'] !== null
+                  && strtoupper((string) $store->visit_schedule) === $scheduleMeta['schedule_code'];
               @endphp
               <tr>
                 <td>
                   <a href="{{ route('admin.stores.show', $store) }}" class="fw-600" style="color:var(--text-primary);">{{ $store->store_name }}</a>
-                  <div class="meta-stack" style="margin-top:2px;">
-                    <span>{{ $store->owner_name }}</span>
-                    <span class="tabular">{{ $store->phone_number }}</span>
+                  <div class="prod-meta-row">
+                    @if (!empty($store->store_code))
+                      <span class="sku-tag">{{ $store->store_code }}</span>
+                    @endif
+                    @if (!empty($store->phone_number))
+                      <span class="text-muted tabular" style="font-size:11.5px;">{{ $store->phone_number }}</span>
+                    @endif
                   </div>
                 </td>
-                <td style="max-width:300px;">
-                  <div style="font-size:12.5px; color:var(--text-body);">{{ $store->address }}</div>
+                <td style="max-width:290px;">
+                  <div style="font-size:12.5px; color:var(--text-body);">{{ \Illuminate\Support\Str::limit($store->address, 78) }}</div>
                   <div class="text-muted tabular" style="font-size:11px; margin-top:2px;">
-                    {{ $activeOrdersCount }} transaksi &middot; GPS {{ number_format($store->latitude, 5) }}, {{ number_format($store->longitude, 5) }}
+                    @if (!empty($store->district))
+                      <strong>{{ $store->district }}</strong> &middot;
+                    @endif
+                    {{ $activeOrdersCount }} transaksi
+                    @if ($store->hasCoordinates())
+                      &middot; GPS {{ number_format($store->latitude, 5) }}, {{ number_format($store->longitude, 5) }}
+                    @else
+                      &middot; <span style="color:var(--status-warning-text);">Tanpa GPS</span>
+                    @endif
                   </div>
+                </td>
+                <td>
+                  @if (!empty($store->visit_schedule))
+                    <span class="status-inline {{ $isToday ? 'success' : '' }}">
+                      <span class="status-dot" aria-hidden="true"></span>{{ $store->visit_schedule }}
+                    </span>
+                  @else
+                    <span class="text-muted" style="font-size:12px;">Belum diatur</span>
+                  @endif
                 </td>
                 <td style="color:var(--text-body); font-weight:500;">{{ $store->user?->name ?? '-' }}</td>
                 <td class="text-right tabular">

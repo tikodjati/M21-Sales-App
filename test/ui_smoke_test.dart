@@ -46,16 +46,22 @@ class _MockApiAdapter implements HttpClientAdapter {
     List<Map<String, dynamic>>? initialOrders,
     List<Map<String, dynamic>>? initialProducts,
     List<Map<String, dynamic>>? initialReturns,
+    List<Map<String, dynamic>>? initialStores,
+    Map<String, dynamic>? initialScheduleMeta,
   })  : _orders = (initialOrders ?? _defaultOrders())
             .map((o) => jsonDecode(jsonEncode(o)) as Map<String, dynamic>)
             .toList(),
         _products = initialProducts,
+        _stores = initialStores,
+        _scheduleMeta = initialScheduleMeta,
         _returns = (initialReturns ?? _defaultReturns())
             .map((r) => jsonDecode(jsonEncode(r)) as Map<String, dynamic>)
             .toList();
 
   final List<Map<String, dynamic>> _orders;
   final List<Map<String, dynamic>>? _products;
+  final List<Map<String, dynamic>>? _stores;
+  final Map<String, dynamic>? _scheduleMeta;
   final List<Map<String, dynamic>> _returns;
   static String? lastSubmittedPaymentMethod;
   static Map<String, dynamic>? lastSubmittedReturn;
@@ -288,8 +294,14 @@ class _MockApiAdapter implements HttpClientAdapter {
         'recent_transactions': [],
       };
     } else if (options.path.endsWith('/stores')) {
-      body = {
-        'data': [
+      if (_stores != null) {
+        body = {
+          if (_scheduleMeta != null) 'schedule_meta': _scheduleMeta,
+          'data': _stores,
+        };
+      } else {
+        body = {
+          'data': [
           {
             'id': 1,
             'user_id': 2,
@@ -328,6 +340,7 @@ class _MockApiAdapter implements HttpClientAdapter {
           },
         ],
       };
+      }
     } else if (options.path.endsWith('/visits/check-in')) {
       body = {'visit_id': 99, 'message': 'Check-in berhasil'};
     } else if (options.path.contains('/visits/') && options.path.endsWith('/cancel')) {
@@ -439,12 +452,16 @@ Widget _wrapWithProviders(
   Future<Position?> Function()? positionFetcher,
   List<Map<String, dynamic>>? mockOrders,
   List<Map<String, dynamic>>? mockProducts,
+  List<Map<String, dynamic>>? mockStores,
+  Map<String, dynamic>? scheduleMeta,
   ThemeProvider? themeProvider,
 }) {
   final apiClient = ApiClient();
   apiClient.dio.httpClientAdapter = _MockApiAdapter(
     initialOrders: mockOrders,
     initialProducts: mockProducts,
+    initialStores: mockStores,
+    initialScheduleMeta: scheduleMeta,
   );
   final activeThemeProvider = themeProvider ?? ThemeProvider();
 
@@ -1990,5 +2007,105 @@ void main() {
 
     expect(find.text('Item Pesanan (1)'), findsOneWidget);
     expect(find.textContaining('1 pack x Rp 80.000'), findsOneWidget);
+  });
+
+  testWidgets('StoreListScreen shows only scheduled stores today and pulls off-schedule outlet via Deviasi', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final mockStores = [
+      {
+        'id': 10,
+        'user_id': 2,
+        'store_code': 'JOG-001',
+        'sales_name': 'Budi Pratama',
+        'store_name': 'Toko Jadwal Selasa',
+        'owner_name': 'Toko Jadwal Selasa',
+        'phone_number': '',
+        'address': 'Jl. Malioboro 1',
+        'district': 'GONDOKUSUMAN',
+        'latitude': -7.7892,
+        'longitude': 110.3910,
+        'has_coordinates': true,
+        'visit_schedule': 'SELASA 13',
+        'is_scheduled_today': true,
+        'is_my_store': true,
+      },
+      {
+        'id': 11,
+        'user_id': 2,
+        'store_code': 'JOG-002',
+        'sales_name': 'Budi Pratama',
+        'store_name': 'Toko Luar Jadwal Jumat',
+        'owner_name': 'Toko Luar Jadwal Jumat',
+        'phone_number': '',
+        'address': 'Jl. Kaliurang 5',
+        'district': 'DEPOK',
+        'latitude': -7.7500,
+        'longitude': 110.3800,
+        'has_coordinates': true,
+        'visit_schedule': 'JUMAT 24',
+        'is_scheduled_today': false,
+        'is_my_store': true,
+      },
+      {
+        'id': 12,
+        'user_id': 2,
+        'store_code': 'JOG-003',
+        'sales_name': 'Budi Pratama',
+        'store_name': 'Toko Tanpa Koordinat',
+        'owner_name': 'Toko Tanpa Koordinat',
+        'phone_number': '',
+        'address': 'Jl. Magelang 2',
+        'district': 'MLATI',
+        'latitude': null,
+        'longitude': null,
+        'has_coordinates': false,
+        'visit_schedule': 'SELASA 13',
+        'is_scheduled_today': true,
+        'is_my_store': true,
+      },
+    ];
+
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        const StoreListScreen(),
+        size: const Size(360, 780),
+        textScale: 1.0,
+        mockStores: mockStores,
+        scheduleMeta: {
+          'date': '2026-12-29',
+          'day_label': 'Selasa',
+          'week_of_month': 5,
+          'cycle': '13',
+          'schedule_code': 'SELASA 13',
+          'is_sunday': false,
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Hanya 2 toko terjadwal hari ini tampil; toko JUMAT 24 disembunyikan
+    expect(find.text('Jadwal (2)'), findsOneWidget);
+    expect(find.text('Jadwal Hari Ini: SELASA 13'), findsOneWidget);
+    expect(find.text('Toko Jadwal Selasa'), findsOneWidget);
+    expect(find.text('Toko Tanpa Koordinat'), findsOneWidget);
+    expect(find.text('Koordinat belum diatur'), findsOneWidget);
+    expect(find.text('Toko Luar Jadwal Jumat'), findsNothing);
+
+    // Buka Deviasi -> tarik Toko Luar Jadwal Jumat
+    await tester.tap(find.text('Deviasi'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Deviasi Kunjungan'), findsOneWidget);
+    expect(find.text('Toko Luar Jadwal Jumat'), findsOneWidget);
+    await tester.tap(find.text('Tarik Deviasi'));
+    await tester.pumpAndSettle();
+
+    // Sekarang muncul di daftar kunjungan hari ini dengan label Deviasi
+    expect(find.text('Jadwal (3)'), findsOneWidget);
+    expect(find.text('Toko Luar Jadwal Jumat'), findsOneWidget);
+    expect(find.text('Deviasi'), findsWidgets);
   });
 }

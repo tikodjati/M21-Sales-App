@@ -6,34 +6,58 @@ use App\Http\Controllers\Controller;
 use App\Models\Store;
 use App\Services\StoreProductHistoryService;
 use App\Services\StoreProductRecommendationService;
+use App\Services\VisitScheduleService;
 use Illuminate\Http\Request;
 
 class StoreController extends Controller
 {
     /**
      * Tampilkan seluruh toko (Toko milik sales + Toko sales lain untuk visualisasi teritori)
+     * Mendukung ?schedule=today untuk hanya mengembalikan toko terjadwal hari ini (WIB).
      */
-    public function index(Request $request)
+    public function index(Request $request, VisitScheduleService $scheduleService)
     {
         $currentUser = $request->user();
+        $scheduleMeta = $scheduleService->meta();
+        $todayCode = $scheduleMeta['schedule_code'];
+        $scheduleFilter = strtolower(trim((string) $request->query('schedule', 'all')));
 
-        $stores = Store::with('user:id,name,username')
-            ->latest()
-            ->get()
-            ->map(function ($store) use ($currentUser) {
+        $query = Store::with('user:id,name,username')->orderBy('store_name');
+        if ($scheduleFilter === 'today') {
+            if ($todayCode === null) {
+                return response()->json([
+                    'schedule_meta' => $scheduleMeta,
+                    'data' => [],
+                ]);
+            }
+            $query->where('visit_schedule', $todayCode);
+        }
+
+        $stores = $query->get()
+            ->map(function ($store) use ($currentUser, $todayCode) {
                 $isMine = ((int) $store->user_id === (int) $currentUser->id);
                 $canSeeFullContact = $isMine || $currentUser->isAdmin();
+                $normalizedSchedule = $store->visit_schedule ? strtoupper(trim($store->visit_schedule)) : null;
+                $isScheduledToday = $todayCode !== null && $normalizedSchedule === $todayCode;
 
                 return [
                     'id' => $store->id,
                     'user_id' => (int) $store->user_id,
+                    'store_code' => $store->store_code,
                     'sales_name' => $store->user?->name ?? 'Sales Lain',
                     'store_name' => $store->store_name,
                     'owner_name' => $store->owner_name,
-                    'phone_number' => $canSeeFullContact ? $store->phone_number : $this->maskPhoneNumber($store->phone_number),
+                    'phone_number' => $canSeeFullContact
+                        ? ($store->phone_number ?? '')
+                        : ($store->phone_number ? $this->maskPhoneNumber($store->phone_number) : ''),
                     'address' => $store->address,
-                    'latitude' => (float) $store->latitude,
-                    'longitude' => (float) $store->longitude,
+                    'district' => $store->district,
+                    'latitude' => $store->latitude !== null ? (float) $store->latitude : null,
+                    'longitude' => $store->longitude !== null ? (float) $store->longitude : null,
+                    'has_coordinates' => $store->hasCoordinates(),
+                    'maps_url' => $store->maps_url,
+                    'visit_schedule' => $normalizedSchedule,
+                    'is_scheduled_today' => $isScheduledToday,
                     'store_image_url' => $this->resolveImageUrl($store->store_image_url),
                     'is_my_store' => $isMine,
                     'created_at' => $store->created_at,
@@ -41,6 +65,7 @@ class StoreController extends Controller
             });
 
         return response()->json([
+            'schedule_meta' => $scheduleMeta,
             'data' => $stores,
         ]);
     }
@@ -48,7 +73,7 @@ class StoreController extends Controller
     /**
      * Pendaftaran toko baru oleh sales (dengan upload foto & validasi no. HP unik BR-02)
      */
-    public function store(Request $request)
+    public function store(Request $request, VisitScheduleService $scheduleService)
     {
         $currentUser = $request->user();
 
@@ -57,6 +82,9 @@ class StoreController extends Controller
             'owner_name' => 'required|string|max:255',
             'phone_number' => 'required|string|unique:stores,phone_number',
             'address' => 'required|string|max:1000',
+            'district' => 'nullable|string|max:120',
+            'maps_url' => 'nullable|string|max:1000',
+            'visit_schedule' => 'nullable|string|max:32',
             'latitude' => 'required|numeric|between:-90,90',
             'longitude' => 'required|numeric|between:-180,180',
             'store_image' => 'nullable|image|max:5120', // maks 5MB
@@ -76,12 +104,17 @@ class StoreController extends Controller
             }
         }
 
+        $normalizedSchedule = $scheduleService->normalizeSchedule($validated['visit_schedule'] ?? null);
+
         $store = Store::create([
             'user_id' => $currentUser->id,
             'store_name' => $validated['store_name'],
             'owner_name' => $validated['owner_name'],
             'phone_number' => $validated['phone_number'],
             'address' => $validated['address'],
+            'district' => isset($validated['district']) ? (trim($validated['district']) ?: null) : null,
+            'maps_url' => isset($validated['maps_url']) ? (trim($validated['maps_url']) ?: null) : null,
+            'visit_schedule' => $normalizedSchedule,
             'latitude' => $validated['latitude'],
             'longitude' => $validated['longitude'],
             'store_image_url' => $imagePath,
@@ -92,13 +125,19 @@ class StoreController extends Controller
             'data' => [
                 'id' => $store->id,
                 'user_id' => $store->user_id,
+                'store_code' => $store->store_code,
                 'sales_name' => $currentUser->name,
                 'store_name' => $store->store_name,
                 'owner_name' => $store->owner_name,
                 'phone_number' => $store->phone_number,
                 'address' => $store->address,
+                'district' => $store->district,
                 'latitude' => (float) $store->latitude,
                 'longitude' => (float) $store->longitude,
+                'has_coordinates' => true,
+                'maps_url' => $store->maps_url,
+                'visit_schedule' => $store->visit_schedule,
+                'is_scheduled_today' => $scheduleService->isScheduledToday($store->visit_schedule),
                 'store_image_url' => $this->resolveImageUrl($store->store_image_url),
                 'is_my_store' => true,
             ],
@@ -108,7 +147,7 @@ class StoreController extends Controller
     /**
      * Detail toko
      */
-    public function show($id, Request $request)
+    public function show($id, Request $request, VisitScheduleService $scheduleService)
     {
         $currentUser = $request->user();
         $store = Store::with('user:id,name,username')->findOrFail($id);
@@ -119,13 +158,21 @@ class StoreController extends Controller
             'data' => [
                 'id' => $store->id,
                 'user_id' => (int) $store->user_id,
+                'store_code' => $store->store_code,
                 'sales_name' => $store->user?->name,
                 'store_name' => $store->store_name,
                 'owner_name' => $store->owner_name,
-                'phone_number' => $canSeeFullContact ? $store->phone_number : $this->maskPhoneNumber($store->phone_number),
+                'phone_number' => $canSeeFullContact
+                    ? ($store->phone_number ?? '')
+                    : ($store->phone_number ? $this->maskPhoneNumber($store->phone_number) : ''),
                 'address' => $store->address,
-                'latitude' => (float) $store->latitude,
-                'longitude' => (float) $store->longitude,
+                'district' => $store->district,
+                'latitude' => $store->latitude !== null ? (float) $store->latitude : null,
+                'longitude' => $store->longitude !== null ? (float) $store->longitude : null,
+                'has_coordinates' => $store->hasCoordinates(),
+                'maps_url' => $store->maps_url,
+                'visit_schedule' => $store->visit_schedule,
+                'is_scheduled_today' => $scheduleService->isScheduledToday($store->visit_schedule),
                 'store_image_url' => $this->resolveImageUrl($store->store_image_url),
                 'is_my_store' => $isMine,
             ],

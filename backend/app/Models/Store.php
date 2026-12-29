@@ -11,12 +11,16 @@ class Store extends Model
 
     protected $fillable = [
         'user_id',
+        'store_code',
         'store_name',
         'owner_name',
         'phone_number',
         'address',
+        'district',
         'latitude',
         'longitude',
+        'maps_url',
+        'visit_schedule',
         'store_image_url',
     ];
 
@@ -24,6 +28,11 @@ class Store extends Model
         'latitude' => 'float',
         'longitude' => 'float',
     ];
+
+    public function hasCoordinates(): bool
+    {
+        return $this->latitude !== null && $this->longitude !== null;
+    }
 
     public function user()
     {

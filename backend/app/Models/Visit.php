@@ -16,6 +16,8 @@ class Visit extends Model
         'checkin_longitude',
         'distance_meters',
         'status',
+        'is_deviation',
+        'deviation_reason',
         'checkin_time',
     ];
 
@@ -23,6 +25,7 @@ class Visit extends Model
         'checkin_latitude' => 'float',
         'checkin_longitude' => 'float',
         'distance_meters' => 'float',
+        'is_deviation' => 'boolean',
         'checkin_time' => 'datetime',
     ];
 

@@ -31,13 +31,23 @@ class VisitProvider extends ChangeNotifier {
   bool get hasActiveVisit => _activeVisitId != null && _activeStore != null;
 
   /// Melakukan validasi check-in kehadiran di toko dengan verifikasi GPS radius (<= 100m)
-  Future<bool> checkIn(StoreModel store) async {
+  Future<bool> checkIn(
+    StoreModel store, {
+    bool isDeviation = false,
+    String? deviationReason,
+  }) async {
     if (_checkingInStoreId != null) return false;
     _checkingInStoreId = store.id;
     _errorMessage = null;
     notifyListeners();
 
     try {
+      if (!store.hasCoordinates) {
+        _errorMessage =
+            'Koordinat GPS toko ini belum diatur. Hubungi admin untuk melengkapi titik lokasi terlebih dahulu.';
+        return false;
+      }
+
       // 1. Ambil koordinat GPS perangkat sales terkini
       final currentPos = await (positionFetcher ?? LocationHelper.getCurrentPosition)();
       if (currentPos == null) {
@@ -75,6 +85,9 @@ class VisitProvider extends ChangeNotifier {
           'checkin_latitude': currentPos.latitude,
           'checkin_longitude': currentPos.longitude,
           'distance_meters': distance,
+          'is_deviation': isDeviation,
+          if (isDeviation && deviationReason != null && deviationReason.trim().isNotEmpty)
+            'deviation_reason': deviationReason.trim(),
         },
       );
 

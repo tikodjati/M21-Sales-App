@@ -10,6 +10,8 @@ import '../data/models/store_product_recommendation_model.dart';
 class StoreProvider extends ChangeNotifier {
   final ApiClient _apiClient;
   List<StoreModel> _stores = [];
+  ScheduleMeta? _scheduleMeta;
+  final Map<int, String> _deviationReasons = {};
   bool _isLoading = false;
   String? _errorMessage;
   final Map<String, StoreProductHistoryResult> _historyCache = {};
@@ -24,6 +26,49 @@ class StoreProvider extends ChangeNotifier {
   List<StoreModel> get stores => _stores;
   List<StoreModel> get myStores => _stores.where((s) => s.isMyStore).toList();
   List<StoreModel> get otherStores => _stores.where((s) => !s.isMyStore).toList();
+  ScheduleMeta? get scheduleMeta => _scheduleMeta;
+
+  /// True bila akun sales ini memiliki minimal 1 toko dengan jadwal kunjungan rutin.
+  bool get hasScheduledRoute =>
+      myStores.any((s) => s.visitSchedule != null && s.visitSchedule!.isNotEmpty);
+
+  /// Daftar toko binaan yang terjadwal pada hari kunjungan hari ini (WIB).
+  List<StoreModel> get todayScheduledStores =>
+      myStores.where((s) => s.isScheduledToday).toList();
+
+  /// Toko di luar jadwal yang sedang ditarik sales melalui fitur Deviasi.
+  List<StoreModel> get deviationStores =>
+      myStores.where((s) => !s.isScheduledToday && _deviationReasons.containsKey(s.id)).toList();
+
+  /// Toko aktif yang tampil di daftar utama (ketat hanya jadwal hari ini + Deviasi jika punya jadwal).
+  List<StoreModel> get activeRouteStores {
+    if (!hasScheduledRoute) return myStores;
+    return [
+      ...deviationStores,
+      ...todayScheduledStores,
+    ];
+  }
+
+  /// Daftar seluruh outlet milik sales yang berada di luar jadwal hari ini (tersedia untuk ditarik via Deviasi).
+  List<StoreModel> get offScheduleStores =>
+      myStores.where((s) => !s.isScheduledToday && !_deviationReasons.containsKey(s.id)).toList();
+
+  bool isDeviationStore(int storeId) => _deviationReasons.containsKey(storeId);
+  String? deviationReasonFor(int storeId) => _deviationReasons[storeId];
+
+  void addDeviationStore(int storeId, String reason) {
+    final trimmed = reason.trim();
+    _deviationReasons[storeId] =
+        trimmed.isEmpty ? 'Kunjungan deviasi di luar jadwal' : trimmed;
+    notifyListeners();
+  }
+
+  void removeDeviationStore(int storeId) {
+    if (_deviationReasons.remove(storeId) != null) {
+      notifyListeners();
+    }
+  }
+
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
@@ -64,6 +109,8 @@ class StoreProvider extends ChangeNotifier {
 
   void reset() {
     _stores = [];
+    _scheduleMeta = null;
+    _deviationReasons.clear();
     _isLoading = false;
     _errorMessage = null;
     _historyCache.clear();
@@ -177,6 +224,11 @@ class StoreProvider extends ChangeNotifier {
     try {
       final response = await _apiClient.dio.get(ApiEndpoints.stores);
       if (response.statusCode == 200) {
+        if (response.data is Map && response.data['schedule_meta'] is Map) {
+          _scheduleMeta = ScheduleMeta.fromJson(
+            Map<String, dynamic>.from(response.data['schedule_meta'] as Map),
+          );
+        }
         final List rawData = response.data['data'] ?? response.data;
         _stores = rawData
             .map((item) => StoreModel.fromJson(Map<String, dynamic>.from(item as Map), currentUserId: currentUserId))

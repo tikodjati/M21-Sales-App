@@ -5,14 +5,16 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Store;
 use App\Models\Visit;
+use App\Services\VisitScheduleService;
 use Illuminate\Http\Request;
 
 class VisitController extends Controller
 {
     /**
      * Check-in kunjungan lapangan dengan validasi radius GPS (BR-03: Max 100 meter)
+     * Mendukung pencatatan kunjungan Deviasi (di luar jadwal harian).
      */
-    public function checkIn(Request $request)
+    public function checkIn(Request $request, VisitScheduleService $scheduleService)
     {
         $currentUser = $request->user();
 
@@ -20,6 +22,8 @@ class VisitController extends Controller
             'store_id' => 'required|exists:stores,id',
             'checkin_latitude' => 'required|numeric|between:-90,90',
             'checkin_longitude' => 'required|numeric|between:-180,180',
+            'is_deviation' => 'nullable|boolean',
+            'deviation_reason' => 'nullable|string|max:255',
         ]);
 
         $store = Store::findOrFail($validated['store_id']);
@@ -29,6 +33,12 @@ class VisitController extends Controller
             return response()->json([
                 'message' => 'Akses ditolak. Toko ini merupakan teritori eksklusif milik sales lain.',
             ], 403);
+        }
+
+        if (!$store->hasCoordinates()) {
+            return response()->json([
+                'message' => 'Koordinat GPS toko ini belum diatur. Hubungi admin untuk melengkapi titik lokasi terlebih dahulu.',
+            ], 422);
         }
 
         // Hitung jarak menggunakan formula Haversine
@@ -47,6 +57,13 @@ class VisitController extends Controller
             ], 422);
         }
 
+        $isOutsideSchedule = $store->visit_schedule !== null
+            && !$scheduleService->isScheduledToday($store->visit_schedule);
+        $isDeviation = (bool) ($validated['is_deviation'] ?? false) || $isOutsideSchedule;
+        $deviationReason = $isDeviation
+            ? (trim((string) ($validated['deviation_reason'] ?? '')) ?: 'Kunjungan deviasi di luar jadwal')
+            : null;
+
         $visit = Visit::create([
             'user_id' => $currentUser->id,
             'store_id' => $store->id,
@@ -54,13 +71,19 @@ class VisitController extends Controller
             'checkin_longitude' => $validated['checkin_longitude'],
             'distance_meters' => round($distance, 2),
             'status' => 'valid',
+            'is_deviation' => $isDeviation,
+            'deviation_reason' => $deviationReason,
             'checkin_time' => now(),
         ]);
 
         return response()->json([
-            'message' => 'Check-in kunjungan berhasil diverifikasi.',
+            'message' => $isDeviation
+                ? 'Check-in kunjungan deviasi berhasil diverifikasi.'
+                : 'Check-in kunjungan berhasil diverifikasi.',
             'visit_id' => $visit->id,
             'distance_meters' => round($distance, 2),
+            'is_deviation' => $isDeviation,
+            'deviation_reason' => $deviationReason,
         ], 200);
     }
 

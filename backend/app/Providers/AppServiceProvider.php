@@ -75,7 +75,7 @@ class AppServiceProvider extends ServiceProvider
         // Auto-migrate & seed jika database kosong atau belum menjalankan migrasi terbaru
         if (!self::$bootstrapChecked && (getenv('VERCEL') || env('VERCEL'))) {
             self::$bootstrapChecked = true;
-            $marker = '/tmp/.m21_db_bootstrapped_v7';
+            $marker = '/tmp/.m21_db_bootstrapped_v8';
             if (!is_file($marker) && !empty(config('database.connections.pgsql.url'))) {
                 try {
                     Artisan::call('migrate', ['--force' => true]);
@@ -87,6 +87,15 @@ class AppServiceProvider extends ServiceProvider
                     }
                     if ($needsSeed) {
                         Artisan::call('db:seed', ['--class' => 'TrialCatalogSeeder', '--force' => true]);
+                    }
+                    $needsStoreScheduleSeed = false;
+                    try {
+                        $needsStoreScheduleSeed = DB::table('stores')->whereNotNull('store_code')->count() < 1000;
+                    } catch (\Throwable) {
+                        $needsStoreScheduleSeed = false;
+                    }
+                    if ($needsStoreScheduleSeed) {
+                        Artisan::call('db:seed', ['--class' => 'StoreScheduleSeeder', '--force' => true]);
                     }
                     @file_put_contents($marker, date('c'));
                 } catch (\Throwable $e) {

@@ -7,14 +7,29 @@
     <div>
       <h1 class="page-title">{{ $store->store_name }}</h1>
       <div class="page-subtitle meta-row" style="font-size:13px;">
-        <span>PIC: {{ $store->owner_name }}</span>
-        <span class="meta-dot" aria-hidden="true">&middot;</span>
-        <span class="tabular">{{ $store->phone_number }}</span>
-        <span class="meta-dot" aria-hidden="true">&middot;</span>
+        @if (!empty($store->store_code))
+          <span class="sku-tag">{{ $store->store_code }}</span>
+          <span class="meta-dot" aria-hidden="true">&middot;</span>
+        @endif
         <span>Sales: {{ $store->user?->name ?? '-' }}</span>
+        @if (!empty($store->visit_schedule))
+          <span class="meta-dot" aria-hidden="true">&middot;</span>
+          <span>Jadwal: <strong>{{ $store->visit_schedule }}</strong></span>
+        @endif
+        @if (!empty($store->district))
+          <span class="meta-dot" aria-hidden="true">&middot;</span>
+          <span>Kec. {{ $store->district }}</span>
+        @endif
+        @if (!empty($store->phone_number))
+          <span class="meta-dot" aria-hidden="true">&middot;</span>
+          <span class="tabular">{{ $store->phone_number }}</span>
+        @endif
       </div>
     </div>
     <div class="header-actions">
+      @if (!empty($store->maps_url))
+        <a href="{{ $store->maps_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Buka Maps</a>
+      @endif
       <a href="{{ route('admin.stores.edit', $store) }}" class="btn btn-outline">Edit Toko</a>
       <a href="{{ route('admin.stores.index') }}" class="btn btn-outline">Kembali ke Data Toko</a>
     </div>
