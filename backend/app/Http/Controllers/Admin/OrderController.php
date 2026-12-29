@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\User;
+use App\Services\VisitScheduleService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -16,11 +18,32 @@ class OrderController extends Controller
         $search = trim((string) $request->query('q', ''));
         $filter = (string) $request->query('filter', 'all');
         $salesId = $request->query('sales_id');
+        $rawDate = trim((string) $request->query('date', ''));
+
+        $tz = VisitScheduleService::TIMEZONE;
+        $todayJakarta = Carbon::now($tz);
+        $todayDateStr = $todayJakarta->toDateString();
+        $yesterdayDateStr = $todayJakarta->copy()->subDay()->toDateString();
+
+        $selectedDate = null;
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawDate)) {
+            try {
+                $selectedDate = Carbon::createFromFormat('Y-m-d', $rawDate, $tz)->toDateString();
+            } catch (\Throwable) {
+                $selectedDate = null;
+            }
+        }
 
         $query = Order::with(['store', 'user', 'payment', 'items', 'returns'])->latest();
 
         if (!empty($salesId)) {
             $query->where('user_id', (int) $salesId);
+        }
+
+        if ($selectedDate !== null) {
+            $startUtc = Carbon::createFromFormat('Y-m-d', $selectedDate, $tz)->startOfDay()->utc();
+            $endUtc = Carbon::createFromFormat('Y-m-d', $selectedDate, $tz)->endOfDay()->utc();
+            $query->whereBetween('created_at', [$startUtc, $endUtc]);
         }
 
         if ($search !== '') {
@@ -34,7 +57,7 @@ class OrderController extends Controller
             });
         }
 
-        $today = now()->toDateString();
+        $today = $todayDateStr;
 
         switch ($filter) {
             case 'overdue':
@@ -72,10 +95,58 @@ class OrderController extends Controller
                 break;
         }
 
+        // Hitung akumulasi Value PO pada tanggal yang dipilih (atau seluruh filter aktif) + PO hari ini (WIB)
+        $summaryOrders = (clone $query)->get();
+        $activeSummaryOrders = $summaryOrders->where('order_status', '!=', 'cancelled');
+        $filteredPoGross = round((float) $activeSummaryOrders->sum('total_amount'), 2);
+        $filteredPoReturns = round((float) $activeSummaryOrders->sum(fn (Order $o) => $o->approvedFinancialReturnTotal()), 2);
+        $filteredPoNet = max(0.0, round($filteredPoGross - $filteredPoReturns, 2));
+        $filteredActiveCount = $activeSummaryOrders->count();
+        $filteredCancelledCount = $summaryOrders->where('order_status', 'cancelled')->count();
+
+        $todayStartUtc = Carbon::createFromFormat('Y-m-d', $todayDateStr, $tz)->startOfDay()->utc();
+        $todayEndUtc = Carbon::createFromFormat('Y-m-d', $todayDateStr, $tz)->endOfDay()->utc();
+        $todayOrdersQuery = Order::with('returns')
+            ->where('order_status', '!=', 'cancelled')
+            ->whereBetween('created_at', [$todayStartUtc, $todayEndUtc]);
+        if (!empty($salesId)) {
+            $todayOrdersQuery->where('user_id', (int) $salesId);
+        }
+        $todayOrdersCollection = $todayOrdersQuery->get();
+        $todayPoGross = round((float) $todayOrdersCollection->sum('total_amount'), 2);
+        $todayPoReturns = round((float) $todayOrdersCollection->sum(fn (Order $o) => $o->approvedFinancialReturnTotal()), 2);
+        $todayPoNet = max(0.0, round($todayPoGross - $todayPoReturns, 2));
+        $todayPoCount = $todayOrdersCollection->count();
+
+        $poSummary = [
+            'selected_date' => $selectedDate,
+            'selected_date_label' => $selectedDate
+                ? Carbon::createFromFormat('Y-m-d', $selectedDate, $tz)->format('d M Y')
+                : 'Semua Tanggal',
+            'today_date' => $todayDateStr,
+            'today_date_label' => $todayJakarta->format('d M Y'),
+            'yesterday_date' => $yesterdayDateStr,
+            'filtered_value' => $filteredPoNet,
+            'filtered_returns' => $filteredPoReturns,
+            'filtered_active_count' => $filteredActiveCount,
+            'filtered_cancelled_count' => $filteredCancelledCount,
+            'today_value' => $todayPoNet,
+            'today_returns' => $todayPoReturns,
+            'today_active_count' => $todayPoCount,
+        ];
+
         $orders = $query->paginate(15)->withQueryString();
         $salesUsers = User::where('role', 'sales')->orderBy('name')->get();
 
-        return view('admin.orders.index', compact('orders', 'salesUsers', 'search', 'filter', 'salesId'));
+        return view('admin.orders.index', compact(
+            'orders',
+            'salesUsers',
+            'search',
+            'filter',
+            'salesId',
+            'selectedDate',
+            'poSummary'
+        ));
     }
 
     public function show(Order $order)

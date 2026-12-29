@@ -6,9 +6,66 @@
   <div class="page-header">
     <div>
       <h1 class="page-title">Pesanan, Diskon &amp; Tagihan</h1>
-      <p class="page-subtitle">Pantau transaksi seluruh sales, evaluasi permintaan diskon, dan verifikasi pembayaran.</p>
+      <p class="page-subtitle">Pantau transaksi seluruh sales, akumulasi value PO per tanggal, dan verifikasi pembayaran.</p>
     </div>
   </div>
+
+  {{-- Ringkasan Akumulasi Value PO --}}
+  <section class="summary-strip" aria-label="Akumulasi value PO">
+    <div class="summary-cell lead">
+      <div class="summary-label">
+        {{ $selectedDate ? 'Akumulasi Value PO (' . $poSummary['selected_date_label'] . ')' : 'Value PO Hari Ini (' . $poSummary['today_date_label'] . ')' }}
+      </div>
+      <div class="summary-value tabular">
+        Rp {{ number_format($selectedDate ? $poSummary['filtered_value'] : $poSummary['today_value'], 0, ',', '.') }}
+      </div>
+      <div class="summary-sub tabular">
+        @if ($selectedDate)
+          <span>{{ $poSummary['filtered_active_count'] }} nota aktif</span>
+          @if ($poSummary['filtered_returns'] > 0)
+            <span class="meta-dot" aria-hidden="true">&middot;</span>
+            <span style="color:var(--status-warning-text); font-weight:600;">Retur -Rp {{ number_format($poSummary['filtered_returns'], 0, ',', '.') }}</span>
+          @endif
+        @else
+          <span>{{ $poSummary['today_active_count'] }} nota aktif hari ini</span>
+          @if ($poSummary['today_returns'] > 0)
+            <span class="meta-dot" aria-hidden="true">&middot;</span>
+            <span style="color:var(--status-warning-text); font-weight:600;">Retur -Rp {{ number_format($poSummary['today_returns'], 0, ',', '.') }}</span>
+          @endif
+        @endif
+      </div>
+    </div>
+
+    <div class="summary-cell">
+      <div class="summary-label">{{ $selectedDate ? 'Filter Tanggal' : 'Total PO Terfilter' }}</div>
+      <div class="summary-value tabular">
+        @if ($selectedDate)
+          {{ $poSummary['selected_date_label'] }}
+        @else
+          Rp {{ number_format($poSummary['filtered_value'], 0, ',', '.') }}
+        @endif
+      </div>
+      <div class="summary-sub tabular">
+        @if ($selectedDate)
+          {{ $poSummary['filtered_cancelled_count'] }} dibatalkan
+        @else
+          {{ $poSummary['filtered_active_count'] }} nota aktif &middot; {{ $poSummary['selected_date_label'] }}
+        @endif
+      </div>
+    </div>
+
+    <div class="summary-cell">
+      <div class="summary-label">Akses Cepat Tanggal</div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+        <a href="{{ route('admin.orders.index', ['filter' => $filter, 'q' => $search, 'sales_id' => $salesId, 'date' => $poSummary['today_date']]) }}"
+           class="btn btn-sm {{ $selectedDate === $poSummary['today_date'] ? 'btn-primary' : 'btn-outline' }}">Hari Ini</a>
+        <a href="{{ route('admin.orders.index', ['filter' => $filter, 'q' => $search, 'sales_id' => $salesId, 'date' => $poSummary['yesterday_date']]) }}"
+           class="btn btn-sm {{ $selectedDate === $poSummary['yesterday_date'] ? 'btn-primary' : 'btn-outline' }}">Kemarin</a>
+        <a href="{{ route('admin.orders.index', ['filter' => $filter, 'q' => $search, 'sales_id' => $salesId]) }}"
+           class="btn btn-sm {{ empty($selectedDate) ? 'btn-primary' : 'btn-outline' }}">Semua</a>
+      </div>
+    </div>
+  </section>
 
   <nav class="view-tabs" aria-label="Filter status pesanan">
     @php
@@ -23,7 +80,7 @@
       ];
     @endphp
     @foreach ($tabs as $key => $label)
-      <a href="{{ route('admin.orders.index', ['filter' => $key, 'q' => $search, 'sales_id' => $salesId]) }}"
+      <a href="{{ route('admin.orders.index', ['filter' => $key, 'q' => $search, 'sales_id' => $salesId, 'date' => $selectedDate]) }}"
          class="view-tab {{ $filter === $key ? 'active' : '' }}">
         {{ $label }}
       </a>
@@ -33,9 +90,9 @@
   <form method="GET" action="{{ route('admin.orders.index') }}" class="toolbar" role="search">
     <input type="hidden" name="filter" value="{{ $filter }}">
     <label for="q-orders" class="sr-only">Cari nota atau toko</label>
-    <input id="q-orders" type="search" name="q" value="{{ $search }}" class="input" style="max-width:280px;" placeholder="Cari nomor nota atau nama toko...">
+    <input id="q-orders" type="search" name="q" value="{{ $search }}" class="input" style="max-width:250px;" placeholder="Cari nomor nota, kode, atau toko...">
     <label for="sales-filter" class="sr-only">Filter berdasarkan sales</label>
-    <select id="sales-filter" name="sales_id" class="select" style="max-width:220px;" data-auto-submit>
+    <select id="sales-filter" name="sales_id" class="select" style="max-width:200px;" data-auto-submit>
       <option value="">Semua Sales</option>
       @foreach ($salesUsers as $sales)
         <option value="{{ $sales->id }}" {{ (string)$salesId === (string)$sales->id ? 'selected' : '' }}>
@@ -43,8 +100,10 @@
         </option>
       @endforeach
     </select>
+    <label for="date-filter" class="sr-only">Filter tanggal eksekusi transaksi</label>
+    <input id="date-filter" type="date" name="date" value="{{ $selectedDate }}" class="input tabular" style="max-width:170px;" data-auto-submit>
     <button type="submit" class="btn btn-outline">Terapkan</button>
-    @if ($search !== '' || !empty($salesId) || $filter !== 'all')
+    @if ($search !== '' || !empty($salesId) || $filter !== 'all' || !empty($selectedDate))
       <a href="{{ route('admin.orders.index') }}" class="btn btn-outline">Reset</a>
     @endif
   </form>

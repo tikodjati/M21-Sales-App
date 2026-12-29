@@ -20,6 +20,36 @@ class _OrderListScreenState extends State<OrderListScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _selectedFilter = 'all';
   String _searchQuery = '';
+  DateTime? _selectedDate;
+
+  DateTime _dateOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
+
+  bool _isSameDay(DateTime? a, DateTime b) {
+    if (a == null) return false;
+    final local = a.toLocal();
+    return local.year == b.year && local.month == b.month && local.day == b.day;
+  }
+
+  List<OrderModel> _ordersByDate(List<OrderModel> orders, DateTime? targetDate) {
+    if (targetDate == null) return orders;
+    return orders.where((o) => _isSameDay(o.createdAt, targetDate)).toList();
+  }
+
+  Future<void> _pickFilterDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate ?? now,
+      firstDate: DateTime(2024, 1, 1),
+      lastDate: DateTime(now.year + 1, 12, 31),
+      helpText: 'Pilih Tanggal Eksekusi PO',
+      cancelText: 'Batal',
+      confirmText: 'Terapkan',
+    );
+    if (picked != null && mounted) {
+      setState(() => _selectedDate = _dateOnly(picked));
+    }
+  }
 
   @override
   void initState() {
@@ -51,7 +81,8 @@ class _OrderListScreenState extends State<OrderListScreen> {
   }
 
   List<OrderModel> _applyFilter(List<OrderModel> orders) {
-    final byCategory = _ordersByCategory(orders, _selectedFilter);
+    final byDate = _ordersByDate(orders, _selectedDate);
+    final byCategory = _ordersByCategory(byDate, _selectedFilter);
     final q = _searchQuery.trim().toLowerCase();
     if (q.isEmpty) return byCategory;
     return byCategory.where((o) {
@@ -59,6 +90,93 @@ class _OrderListScreenState extends State<OrderListScreen> {
       final orderNo = o.orderNumber.toLowerCase();
       return storeName.contains(q) || orderNo.contains(q);
     }).toList();
+  }
+
+  Widget _buildPoSummaryCard({
+    required List<OrderModel> allOrders,
+    required List<OrderModel> dateOrders,
+    required DateTime today,
+  }) {
+    final todayOrders = _ordersByDate(allOrders, today);
+    final activeToday = todayOrders.where((o) => !o.isCancelled).toList();
+    final todayPoValue = activeToday.fold(0.0, (sum, o) => sum + o.netAmount);
+
+    final activeInSelected = dateOrders.where((o) => !o.isCancelled).toList();
+    final cancelledInSelected = dateOrders.where((o) => o.isCancelled).length;
+    final selectedPoValue = activeInSelected.fold(0.0, (sum, o) => sum + o.netAmount);
+
+    final isDateFiltered = _selectedDate != null;
+    final headerLabel = isDateFiltered
+        ? 'Akumulasi Value PO (${DateFormatter.formatDate(_selectedDate)})'
+        : 'Akumulasi Value PO Hari Ini (${DateFormatter.formatDate(today)})';
+    final mainValue = isDateFiltered ? selectedPoValue : todayPoValue;
+    final mainCount = isDateFiltered ? activeInSelected.length : activeToday.length;
+
+    final allActive = allOrders.where((o) => !o.isCancelled).toList();
+    final allActiveValue = allActive.fold(0.0, (sum, o) => sum + o.netAmount);
+
+    return SculptedCard(
+      radius: 10,
+      color: AppColors.surface,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            headerLabel,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 2,
+              children: [
+                Text(
+                  CurrencyFormatter.format(mainValue),
+                  style: TextStyle(
+                    fontFamily: AppTheme.displayFontFamily,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                    fontFeatures: AppTheme.tabularFigures,
+                  ),
+                ),
+                Text(
+                  cancelledInSelected > 0 && isDateFiltered
+                      ? '$mainCount nota aktif · $cancelledInSelected batal'
+                      : '$mainCount nota aktif',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                    fontFeatures: AppTheme.tabularFigures,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (!isDateFiltered && allActive.length > activeToday.length) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Total semua periode: ${CurrencyFormatter.format(allActiveValue)} (${allActive.length} nota aktif)',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: AppColors.textMuted,
+                fontFeatures: AppTheme.tabularFigures,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   void _confirmCancelOrder(OrderModel order) {
@@ -452,9 +570,17 @@ class _OrderListScreenState extends State<OrderListScreen> {
   Widget build(BuildContext context) {
     final orderProvider = context.watch<OrderProvider>();
     final allOrders = orderProvider.orders;
-    final activeCount = _ordersByCategory(allOrders, 'approved').length;
-    final tempoCount = _ordersByCategory(allOrders, 'tempo').length;
-    final cancelledCount = _ordersByCategory(allOrders, 'cancelled').length;
+    final today = _dateOnly(DateTime.now());
+    final yesterday = today.subtract(const Duration(days: 1));
+    final dateOrders = _ordersByDate(allOrders, _selectedDate);
+    final isTodaySelected = _selectedDate != null && _isSameDay(_selectedDate, today);
+    final isYesterdaySelected = _selectedDate != null && _isSameDay(_selectedDate, yesterday);
+    final isCustomDateSelected =
+        _selectedDate != null && !isTodaySelected && !isYesterdaySelected;
+
+    final activeCount = _ordersByCategory(dateOrders, 'approved').length;
+    final tempoCount = _ordersByCategory(dateOrders, 'tempo').length;
+    final cancelledCount = _ordersByCategory(dateOrders, 'cancelled').length;
     final filtered = _applyFilter(allOrders);
 
     final isSingleColumn = MediaQuery.sizeOf(context).width < 736;
@@ -517,6 +643,41 @@ class _OrderListScreenState extends State<OrderListScreen> {
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.stretch,
                                       children: [
+                                        _buildPoSummaryCard(
+                                          allOrders: allOrders,
+                                          dateOrders: dateOrders,
+                                          today: today,
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Wrap(
+                                          spacing: 8,
+                                          runSpacing: 8,
+                                          children: [
+                                            TactileFilterChip(
+                                              label: 'Semua Tgl',
+                                              selected: _selectedDate == null,
+                                              onTap: () => setState(() => _selectedDate = null),
+                                            ),
+                                            TactileFilterChip(
+                                              label: 'Hari Ini',
+                                              selected: isTodaySelected,
+                                              onTap: () => setState(() => _selectedDate = today),
+                                            ),
+                                            TactileFilterChip(
+                                              label: 'Kemarin',
+                                              selected: isYesterdaySelected,
+                                              onTap: () => setState(() => _selectedDate = yesterday),
+                                            ),
+                                            TactileFilterChip(
+                                              label: isCustomDateSelected
+                                                  ? DateFormatter.formatDate(_selectedDate)
+                                                  : 'Pilih Tanggal',
+                                              selected: isCustomDateSelected,
+                                              onTap: _pickFilterDate,
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 10),
                                         TactileSearchField(
                                           controller: _searchController,
                                           hintText: 'Cari toko atau nomor nota...',
@@ -533,7 +694,7 @@ class _OrderListScreenState extends State<OrderListScreen> {
                                           child: Row(
                                             children: [
                                               TactileFilterChip(
-                                                label: 'Semua (${allOrders.length})',
+                                                label: 'Semua (${dateOrders.length})',
                                                 selected: _selectedFilter == 'all',
                                                 onTap: () => setState(() => _selectedFilter = 'all'),
                                               ),
@@ -583,6 +744,7 @@ class _OrderListScreenState extends State<OrderListScreen> {
                                             setState(() {
                                               _searchQuery = '';
                                               _selectedFilter = 'all';
+                                              _selectedDate = null;
                                             });
                                           },
                                   ),

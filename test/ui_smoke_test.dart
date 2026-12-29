@@ -1579,6 +1579,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Dicicil Rp 500.000'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Dicicil Rp 500.000'), findsOneWidget);
   });
 
@@ -2155,5 +2161,94 @@ void main() {
 
     expect(find.text('-7.798800, 110.365900'), findsOneWidget);
     expect(find.text('Pasar Beringharjo, Jl. Margo Mulyo, Yogyakarta'), findsOneWidget);
+  });
+
+  testWidgets('OrderListScreen displays PO value accumulation and filters by execution date', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final now = DateTime.now();
+    final yesterday = now.subtract(const Duration(days: 1));
+    final mockOrders = [
+      {
+        'id': 201,
+        'order_number': 'M21-TODAY-01',
+        'user_id': 2,
+        'store_id': 1,
+        'store_name': 'Toko Hari Ini',
+        'total_amount': 500000,
+        'order_status': 'approved',
+        'created_at': now.toUtc().toIso8601String(),
+        'payment': {
+          'id': 201,
+          'order_id': 201,
+          'payment_method': 'cash',
+          'payment_status': 'paid',
+          'paid_amount': 500000,
+        },
+        'items': [],
+      },
+      {
+        'id': 202,
+        'order_number': 'M21-TODAY-CANC',
+        'user_id': 2,
+        'store_id': 1,
+        'store_name': 'Toko Batal Hari Ini',
+        'total_amount': 250000,
+        'order_status': 'cancelled',
+        'created_at': now.toUtc().toIso8601String(),
+        'payment': {
+          'id': 202,
+          'order_id': 202,
+          'payment_method': 'cash',
+          'payment_status': 'pending',
+          'paid_amount': 0,
+        },
+        'items': [],
+      },
+      {
+        'id': 203,
+        'order_number': 'M21-YEST-01',
+        'user_id': 2,
+        'store_id': 1,
+        'store_name': 'Toko Kemarin',
+        'total_amount': 1200000,
+        'order_status': 'approved',
+        'created_at': yesterday.toUtc().toIso8601String(),
+        'payment': {
+          'id': 203,
+          'order_id': 203,
+          'payment_method': 'cash',
+          'payment_status': 'paid',
+          'paid_amount': 1200000,
+        },
+        'items': [],
+      },
+    ];
+
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        const OrderListScreen(),
+        size: const Size(360, 780),
+        textScale: 1.0,
+        mockOrders: mockOrders,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Default menampilkan PO Hari Ini = Rp 500.000 (batal dikecualikan) + total semua periode Rp 1.700.000
+    expect(find.textContaining('Akumulasi Value PO Hari Ini'), findsOneWidget);
+    expect(find.text('Rp 500.000'), findsWidgets);
+    expect(find.textContaining('Rp 1.700.000'), findsOneWidget);
+
+    // Filter Kemarin -> hanya menampilkan transaksi kemarin & value PO Rp 1.200.000
+    await tester.tap(find.text('Kemarin'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Akumulasi Value PO ('), findsOneWidget);
+    expect(find.text('Toko Kemarin'), findsOneWidget);
+    expect(find.text('Toko Hari Ini'), findsNothing);
+    expect(find.text('Rp 1.200.000'), findsWidgets);
   });
 }

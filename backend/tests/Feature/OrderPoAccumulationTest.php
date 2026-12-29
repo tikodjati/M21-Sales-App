@@ -1,0 +1,114 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Order;
+use App\Models\Payment;
+use App\Models\Store;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class OrderPoAccumulationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_admin_orders_shows_po_accumulation_and_filters_by_execution_date(): void
+    {
+        $admin = User::create([
+            'username' => 'admin',
+            'name' => 'Admin M21',
+            'password' => 'admin123',
+            'role' => 'admin',
+            'status' => 'active',
+        ]);
+        $sales = User::create([
+            'username' => 'andriana',
+            'name' => 'ANDRIANA YULIASTUTI',
+            'password' => 'andriana123',
+            'role' => 'sales',
+            'status' => 'active',
+        ]);
+        $store = Store::create([
+            'user_id' => $sales->id,
+            'store_code' => 'JOG-000747',
+            'store_name' => 'PUSPO TOKO',
+            'owner_name' => 'PUSPO TOKO',
+            'phone_number' => null,
+            'address' => 'Baciro',
+            'latitude' => -7.7892,
+            'longitude' => 110.3910,
+            'visit_schedule' => 'SELASA 13',
+        ]);
+
+        $todayJakarta = Carbon::now('Asia/Jakarta');
+        $yesterdayJakarta = $todayJakarta->copy()->subDay();
+
+        // Today: 500k active + 250k cancelled -> value PO = 500.000
+        $ordTodayActive = Order::create([
+            'order_number' => 'M21-TODAY-01',
+            'user_id' => $sales->id,
+            'store_id' => $store->id,
+            'total_amount' => 500000,
+            'order_status' => 'approved',
+        ]);
+        $ordTodayActive->forceFill([
+            'created_at' => $todayJakarta->copy()->setTime(10, 0)->utc(),
+            'updated_at' => $todayJakarta->copy()->setTime(10, 0)->utc(),
+        ])->save();
+        Payment::create([
+            'order_id' => $ordTodayActive->id,
+            'payment_method' => 'cash',
+            'payment_status' => 'paid',
+            'paid_amount' => 500000,
+        ]);
+
+        $ordTodayCancelled = Order::create([
+            'order_number' => 'M21-TODAY-CANC',
+            'user_id' => $sales->id,
+            'store_id' => $store->id,
+            'total_amount' => 250000,
+            'order_status' => 'cancelled',
+        ]);
+        $ordTodayCancelled->forceFill([
+            'created_at' => $todayJakarta->copy()->setTime(11, 0)->utc(),
+            'updated_at' => $todayJakarta->copy()->setTime(11, 0)->utc(),
+        ])->save();
+
+        // Yesterday: 1.200.000 active
+        $ordYesterday = Order::create([
+            'order_number' => 'M21-YEST-01',
+            'user_id' => $sales->id,
+            'store_id' => $store->id,
+            'total_amount' => 1200000,
+            'order_status' => 'approved',
+        ]);
+        $ordYesterday->forceFill([
+            'created_at' => $yesterdayJakarta->copy()->setTime(15, 0)->utc(),
+            'updated_at' => $yesterdayJakarta->copy()->setTime(15, 0)->utc(),
+        ])->save();
+        Payment::create([
+            'order_id' => $ordYesterday->id,
+            'payment_method' => 'cash',
+            'payment_status' => 'paid',
+            'paid_amount' => 1200000,
+        ]);
+
+        // 1. Default view shows PO Hari Ini = Rp 500.000 & both orders visible
+        $this->actingAs($admin)
+            ->get(route('admin.orders.index'))
+            ->assertOk()
+            ->assertSee('Rp 500.000')
+            ->assertSee('M21-TODAY-01')
+            ->assertSee('M21-YEST-01');
+
+        // 2. Date filter = Yesterday shows strictly yesterday's PO (Rp 1.200.000)
+        $this->actingAs($admin)
+            ->get(route('admin.orders.index', ['date' => $yesterdayJakarta->toDateString()]))
+            ->assertOk()
+            ->assertSee('Rp 1.200.000')
+            ->assertSee('M21-YEST-01')
+            ->assertDontSee('M21-TODAY-01');
+    }
+}
