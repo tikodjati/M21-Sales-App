@@ -163,4 +163,117 @@ class VisitScheduleAndDeviationTest extends TestCase
             ->assertSee('Toko Luar Jadwal')
             ->assertDontSee('Toko Jadwal Hari Ini');
     }
+
+    public function test_new_store_auto_generates_sequential_jog_store_code(): void
+    {
+        $sales = User::create([
+            'username' => 'andriana',
+            'name' => 'ANDRIANA YULIASTUTI',
+            'password' => 'andriana123',
+            'role' => 'sales',
+            'status' => 'active',
+        ]);
+
+        // Ketika kosong -> JOG-0001
+        $this->assertSame('JOG-0001', Store::generateNextStoreCode());
+
+        Store::create([
+            'user_id' => $sales->id,
+            'store_code' => 'JOG-0002320',
+            'store_name' => 'Toko Terakhir Excel',
+            'owner_name' => 'Pak Dedi',
+            'phone_number' => null,
+            'address' => 'Jl. Solo',
+            'latitude' => -7.78,
+            'longitude' => 110.40,
+        ]);
+
+        Sanctum::actingAs($sales);
+        $res1 = $this->postJson('/api/stores', [
+            'store_name' => 'Toko Baru Satu',
+            'owner_name' => 'Ibu Rina',
+            'phone_number' => '081200009911',
+            'address' => 'Jl. Godean KM 5',
+            'latitude' => -7.77,
+            'longitude' => 110.31,
+        ]);
+        $res1->assertCreated()
+            ->assertJsonPath('data.store_code', 'JOG-0002321');
+
+        $res2 = $this->postJson('/api/stores', [
+            'store_name' => 'Toko Baru Dua',
+            'owner_name' => 'Pak Budi',
+            'phone_number' => '081200009922',
+            'address' => 'Jl. Bantul KM 4',
+            'latitude' => -7.82,
+            'longitude' => 110.35,
+        ]);
+        $res2->assertCreated()
+            ->assertJsonPath('data.store_code', 'JOG-0002322');
+    }
+
+    public function test_cleanup_legacy_data_seeder_removes_non_excel_sales_stores_and_orders(): void
+    {
+        $admin = User::create([
+            'username' => 'admin',
+            'name' => 'Admin M21',
+            'password' => 'admin123',
+            'role' => 'admin',
+            'status' => 'active',
+        ]);
+        $legacySales = User::create([
+            'username' => 'sales1',
+            'name' => 'Budi Demo',
+            'password' => 'sales123',
+            'role' => 'sales',
+            'status' => 'active',
+        ]);
+        $excelSales = User::create([
+            'username' => 'andriana',
+            'name' => 'ANDRIANA YULIASTUTI',
+            'password' => 'andriana123',
+            'role' => 'sales',
+            'status' => 'active',
+        ]);
+
+        $legacyStore = Store::create([
+            'user_id' => $legacySales->id,
+            'store_code' => null,
+            'store_name' => 'Toko Demo Lama',
+            'owner_name' => 'Demo',
+            'phone_number' => '081111111111',
+            'address' => 'Demo',
+            'latitude' => -7.79,
+            'longitude' => 110.36,
+        ]);
+        $excelStore = Store::create([
+            'user_id' => $excelSales->id,
+            'store_code' => 'JOG-000747',
+            'store_name' => 'PUSPO TOKO',
+            'owner_name' => 'PUSPO TOKO',
+            'phone_number' => null,
+            'address' => 'Baciro',
+            'latitude' => -7.7892,
+            'longitude' => 110.3910,
+            'visit_schedule' => 'JUMAT 24',
+        ]);
+
+        \App\Models\Order::create([
+            'order_number' => 'M21-OLD-0001',
+            'user_id' => $legacySales->id,
+            'store_id' => $legacyStore->id,
+            'total_amount' => 100000,
+            'order_status' => 'approved',
+        ]);
+
+        $this->seed(\Database\Seeders\CleanupLegacyDataSeeder::class);
+
+        $this->assertDatabaseHas('users', ['id' => $admin->id, 'username' => 'admin']);
+        $this->assertDatabaseHas('users', ['id' => $excelSales->id, 'username' => 'andriana']);
+        $this->assertDatabaseMissing('users', ['id' => $legacySales->id]);
+        $this->assertDatabaseHas('stores', ['id' => $excelStore->id, 'store_code' => 'JOG-000747']);
+        $this->assertDatabaseMissing('stores', ['id' => $legacyStore->id]);
+        $this->assertSame(0, \App\Models\Order::count());
+        $this->assertSame(0, Visit::count());
+    }
 }

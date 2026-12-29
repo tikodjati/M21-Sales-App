@@ -106,19 +106,24 @@ class StoreController extends Controller
 
         $normalizedSchedule = $scheduleService->normalizeSchedule($validated['visit_schedule'] ?? null);
 
-        $store = Store::create([
-            'user_id' => $currentUser->id,
-            'store_name' => $validated['store_name'],
-            'owner_name' => $validated['owner_name'],
-            'phone_number' => $validated['phone_number'],
-            'address' => $validated['address'],
-            'district' => isset($validated['district']) ? (trim($validated['district']) ?: null) : null,
-            'maps_url' => isset($validated['maps_url']) ? (trim($validated['maps_url']) ?: null) : null,
-            'visit_schedule' => $normalizedSchedule,
-            'latitude' => $validated['latitude'],
-            'longitude' => $validated['longitude'],
-            'store_image_url' => $imagePath,
-        ]);
+        $store = \Illuminate\Support\Facades\DB::transaction(function () use ($currentUser, $validated, $normalizedSchedule, $imagePath) {
+            $nextCode = Store::generateNextStoreCode();
+
+            return Store::create([
+                'user_id' => $currentUser->id,
+                'store_code' => $nextCode,
+                'store_name' => $validated['store_name'],
+                'owner_name' => $validated['owner_name'],
+                'phone_number' => $validated['phone_number'],
+                'address' => $validated['address'],
+                'district' => isset($validated['district']) ? (trim($validated['district']) ?: null) : null,
+                'maps_url' => isset($validated['maps_url']) ? (trim($validated['maps_url']) ?: null) : null,
+                'visit_schedule' => $normalizedSchedule,
+                'latitude' => $validated['latitude'],
+                'longitude' => $validated['longitude'],
+                'store_image_url' => $imagePath,
+            ]);
+        });
 
         return response()->json([
             'message' => 'Toko baru berhasil didaftarkan.',

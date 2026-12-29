@@ -72,10 +72,10 @@ class AppServiceProvider extends ServiceProvider
             $view->with('navPendingReturnsCount', $pendingReturnsCount);
         });
 
-        // Auto-migrate & seed jika database kosong atau belum menjalankan migrasi terbaru
+        // Auto-migrate, seed, & cleanup satu kali per versi skema/data pada Vercel serverless
         if (!self::$bootstrapChecked && (getenv('VERCEL') || env('VERCEL'))) {
             self::$bootstrapChecked = true;
-            $marker = '/tmp/.m21_db_bootstrapped_v8';
+            $marker = '/tmp/.m21_db_bootstrapped_v9';
             if (!is_file($marker) && !empty(config('database.connections.pgsql.url'))) {
                 try {
                     Artisan::call('migrate', ['--force' => true]);
@@ -96,6 +96,15 @@ class AppServiceProvider extends ServiceProvider
                     }
                     if ($needsStoreScheduleSeed) {
                         Artisan::call('db:seed', ['--class' => 'StoreScheduleSeeder', '--force' => true]);
+                    }
+                    // Hapus sales/toko lama non-Excel & seluruh transaksi penjualan/retur percobaan sebelumnya
+                    $hasLegacySales = DB::table('users')
+                        ->where('role', 'sales')
+                        ->whereNotIn('username', \Database\Seeders\CleanupLegacyDataSeeder::KEEP_SALES_USERNAMES)
+                        ->exists();
+                    $hasLegacyStores = DB::table('stores')->whereNull('store_code')->exists();
+                    if ($hasLegacySales || $hasLegacyStores) {
+                        Artisan::call('db:seed', ['--class' => 'CleanupLegacyDataSeeder', '--force' => true]);
                     }
                     @file_put_contents($marker, date('c'));
                 } catch (\Throwable $e) {

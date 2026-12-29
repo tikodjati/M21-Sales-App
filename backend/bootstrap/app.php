@@ -20,7 +20,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->report(function (\Throwable $e): void {
+        $exceptions->report(function (\Throwable $e): bool {
             if (getenv('VERCEL') || isset($_ENV['VERCEL']) || isset($_SERVER['VERCEL'])) {
                 error_log(sprintf(
                     'M21_ERR: %s: %s @ %s:%d',
@@ -29,7 +29,9 @@ $app = Application::configure(basePath: dirname(__DIR__))
                     $e->getFile(),
                     $e->getLine()
                 ));
+                return false;
             }
+            return true;
         });
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
