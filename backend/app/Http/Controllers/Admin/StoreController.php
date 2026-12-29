@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Store;
 use App\Models\User;
+use App\Models\Visit;
 use App\Services\StoreProductHistoryService;
 use App\Services\StoreProductRecommendationService;
 use App\Services\VisitScheduleService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 
 class StoreController extends Controller
@@ -55,6 +57,36 @@ class StoreController extends Controller
         $salesUsers = User::where('role', 'sales')->orderBy('name')->get();
         $allSchedules = VisitScheduleService::ALL_SCHEDULES;
 
+        $storeIds = $stores->getCollection()->pluck('id')->all();
+        $todayCheckIns = [];
+        if (!empty($storeIds)) {
+            $todayStartUtc = Carbon::createFromFormat('Y-m-d', $scheduleMeta['date'], VisitScheduleService::TIMEZONE)
+                ->startOfDay()
+                ->utc();
+            $todayEndUtc = Carbon::createFromFormat('Y-m-d', $scheduleMeta['date'], VisitScheduleService::TIMEZONE)
+                ->endOfDay()
+                ->utc();
+
+            $visitGroups = Visit::query()
+                ->where('status', 'valid')
+                ->whereIn('store_id', $storeIds)
+                ->whereBetween('checkin_time', [$todayStartUtc, $todayEndUtc])
+                ->orderByDesc('checkin_time')
+                ->get(['store_id', 'checkin_time', 'is_deviation'])
+                ->groupBy('store_id');
+
+            foreach ($visitGroups as $sid => $visits) {
+                $latest = $visits->first();
+                $todayCheckIns[(int) $sid] = [
+                    'time' => $latest->checkin_time
+                        ? $latest->checkin_time->copy()->timezone(VisitScheduleService::TIMEZONE)->format('H:i')
+                        : '',
+                    'is_deviation' => (bool) $latest->is_deviation,
+                    'count' => $visits->count(),
+                ];
+            }
+        }
+
         return view('admin.stores.index', compact(
             'stores',
             'salesUsers',
@@ -62,7 +94,8 @@ class StoreController extends Controller
             'salesId',
             'scheduleFilter',
             'scheduleMeta',
-            'allSchedules'
+            'allSchedules',
+            'todayCheckIns'
         ));
     }
 

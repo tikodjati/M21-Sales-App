@@ -70,6 +70,36 @@ class StoreProvider extends ChangeNotifier {
     }
   }
 
+  /// Tandai toko sudah check-in hari ini secara instan setelah API check-in berhasil.
+  void markCheckedInToday(int storeId) {
+    final idx = _stores.indexWhere((s) => s.id == storeId);
+    if (idx == -1) return;
+    final current = _stores[idx];
+    _stores[idx] = current.copyWith(
+      checkedInToday: true,
+      todayVisitCount: current.todayVisitCount + 1,
+      lastCheckinTodayAt: DateTime.now(),
+    );
+    notifyListeners();
+  }
+
+  /// Perbarui status check-in hari ini bila kunjungan aktif dibatalkan.
+  void unmarkCheckedInToday(int storeId) {
+    final idx = _stores.indexWhere((s) => s.id == storeId);
+    if (idx == -1) return;
+    final current = _stores[idx];
+    final nextCount = (current.todayVisitCount - 1).clamp(0, 999);
+    _stores[idx] = current.copyWith(
+      checkedInToday: nextCount > 0,
+      todayVisitCount: nextCount,
+      clearLastCheckinToday: nextCount == 0,
+    );
+    notifyListeners();
+  }
+
+  int get checkedInTodayCount =>
+      activeRouteStores.where((s) => s.checkedInToday).length;
+
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   StoreModel? get lastRegisteredStore => _lastRegisteredStore;

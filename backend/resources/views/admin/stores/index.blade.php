@@ -86,13 +86,20 @@
                 }
                 $isToday = $scheduleMeta['schedule_code'] !== null
                   && strtoupper((string) $store->visit_schedule) === $scheduleMeta['schedule_code'];
+                $checkInInfo = $todayCheckIns[$store->id] ?? null;
+                $isCheckedInToday = $checkInInfo !== null;
               @endphp
-              <tr>
+              <tr @if ($isCheckedInToday) style="background-color: var(--status-success-bg);" @endif>
                 <td>
                   <a href="{{ route('admin.stores.show', $store) }}" class="fw-600" style="color:var(--text-primary);">{{ $store->store_name }}</a>
                   <div class="prod-meta-row">
                     @if (!empty($store->store_code))
                       <span class="sku-tag">{{ $store->store_code }}</span>
+                    @endif
+                    @if ($isCheckedInToday)
+                      <span class="status-inline success" style="font-size:11.5px;">
+                        <span class="status-dot" aria-hidden="true"></span>Sudah Check-in{{ $checkInInfo['time'] ? ' · ' . $checkInInfo['time'] : '' }}{{ $checkInInfo['is_deviation'] ? ' (Deviasi)' : '' }}
+                      </span>
                     @endif
                     @if (!empty($store->phone_number))
                       <span class="text-muted tabular" style="font-size:11.5px;">{{ $store->phone_number }}</span>

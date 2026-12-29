@@ -46,6 +46,9 @@ class StoreModel {
   final String? mapsUrl;
   final String? visitSchedule;
   final bool isScheduledToday;
+  final bool checkedInToday;
+  final int todayVisitCount;
+  final DateTime? lastCheckinTodayAt;
   final String? storeImageUrl;
   final DateTime? createdAt;
   final bool isMyStore;
@@ -66,10 +69,46 @@ class StoreModel {
     this.mapsUrl,
     this.visitSchedule,
     this.isScheduledToday = false,
+    this.checkedInToday = false,
+    this.todayVisitCount = 0,
+    this.lastCheckinTodayAt,
     this.storeImageUrl,
     this.createdAt,
     this.isMyStore = true,
   });
+
+  StoreModel copyWith({
+    bool? checkedInToday,
+    int? todayVisitCount,
+    DateTime? lastCheckinTodayAt,
+    bool clearLastCheckinToday = false,
+  }) {
+    return StoreModel(
+      id: id,
+      userId: userId,
+      storeCode: storeCode,
+      salesName: salesName,
+      storeName: storeName,
+      ownerName: ownerName,
+      phoneNumber: phoneNumber,
+      address: address,
+      district: district,
+      latitude: latitude,
+      longitude: longitude,
+      hasCoordinates: hasCoordinates,
+      mapsUrl: mapsUrl,
+      visitSchedule: visitSchedule,
+      isScheduledToday: isScheduledToday,
+      checkedInToday: checkedInToday ?? this.checkedInToday,
+      todayVisitCount: todayVisitCount ?? this.todayVisitCount,
+      lastCheckinTodayAt: clearLastCheckinToday
+          ? null
+          : (lastCheckinTodayAt ?? this.lastCheckinTodayAt),
+      storeImageUrl: storeImageUrl,
+      createdAt: createdAt,
+      isMyStore: isMyStore,
+    );
+  }
 
   factory StoreModel.fromJson(Map<String, dynamic> json, {int? currentUserId}) {
     final storeUserId = json['user_id'] is int
@@ -110,6 +149,13 @@ class StoreModel {
       mapsUrl: (rawMapsUrl == null || rawMapsUrl.isEmpty) ? null : rawMapsUrl,
       visitSchedule: (rawSchedule == null || rawSchedule.isEmpty) ? null : rawSchedule.toUpperCase(),
       isScheduledToday: json['is_scheduled_today'] == true || json['is_scheduled_today'] == 1,
+      checkedInToday: json['checked_in_today'] == true || json['checked_in_today'] == 1,
+      todayVisitCount: json['today_visit_count'] is int
+          ? json['today_visit_count'] as int
+          : int.tryParse(json['today_visit_count']?.toString() ?? '0') ?? 0,
+      lastCheckinTodayAt: json['last_checkin_today_at'] != null
+          ? DateTime.tryParse(json['last_checkin_today_at'].toString())?.toLocal()
+          : null,
       storeImageUrl: json['store_image_url']?.toString(),
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'].toString())

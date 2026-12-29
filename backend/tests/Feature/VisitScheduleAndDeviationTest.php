@@ -156,6 +156,21 @@ class VisitScheduleAndDeviationTest extends TestCase
 
         $this->assertTrue((bool) Visit::find($devRes->json('visit_id'))->is_deviation);
 
+        // 4b. GET /api/stores & Web Admin /admin/stores reflect checked_in_today highlight
+        $afterStores = $this->getJson('/api/stores')->json('data');
+        $offAfter = collect($afterStores)->firstWhere('id', $offStore->id);
+        $schedAfter = collect($afterStores)->firstWhere('id', $scheduledStore->id);
+        $this->assertTrue((bool) $offAfter['checked_in_today']);
+        $this->assertSame(1, (int) $offAfter['today_visit_count']);
+        $this->assertNotNull($offAfter['last_checkin_today_at']);
+        $this->assertFalse((bool) $schedAfter['checked_in_today']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.stores.index', ['schedule' => $otherCode]))
+            ->assertOk()
+            ->assertSee('Sudah Check-in')
+            ->assertSee('Deviasi');
+
         // 5. Web Admin /admin/stores filters by schedule cleanly
         $this->actingAs($admin)
             ->get(route('admin.stores.index', ['schedule' => $otherCode]))

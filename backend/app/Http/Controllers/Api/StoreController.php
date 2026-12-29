@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Store;
+use App\Models\Visit;
 use App\Services\StoreProductHistoryService;
 use App\Services\StoreProductRecommendationService;
 use App\Services\VisitScheduleService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 
 class StoreController extends Controller
@@ -33,12 +35,31 @@ class StoreController extends Controller
             $query->where('visit_schedule', $todayCode);
         }
 
+        $todayStartUtc = Carbon::createFromFormat('Y-m-d', $scheduleMeta['date'], VisitScheduleService::TIMEZONE)
+            ->startOfDay()
+            ->utc();
+        $todayEndUtc = Carbon::createFromFormat('Y-m-d', $scheduleMeta['date'], VisitScheduleService::TIMEZONE)
+            ->endOfDay()
+            ->utc();
+
+        $todayVisitsByStore = Visit::query()
+            ->where('status', 'valid')
+            ->whereBetween('checkin_time', [$todayStartUtc, $todayEndUtc])
+            ->when(!$currentUser->isAdmin(), fn ($q) => $q->where('user_id', $currentUser->id))
+            ->orderByDesc('checkin_time')
+            ->get(['store_id', 'checkin_time', 'is_deviation'])
+            ->groupBy('store_id');
+
         $stores = $query->get()
-            ->map(function ($store) use ($currentUser, $todayCode) {
+            ->map(function ($store) use ($currentUser, $todayCode, $todayVisitsByStore) {
                 $isMine = ((int) $store->user_id === (int) $currentUser->id);
                 $canSeeFullContact = $isMine || $currentUser->isAdmin();
                 $normalizedSchedule = $store->visit_schedule ? strtoupper(trim($store->visit_schedule)) : null;
                 $isScheduledToday = $todayCode !== null && $normalizedSchedule === $todayCode;
+
+                $storeVisits = $canSeeFullContact ? $todayVisitsByStore->get($store->id) : null;
+                $latestVisit = $storeVisits?->first();
+                $checkedInToday = $latestVisit !== null;
 
                 return [
                     'id' => $store->id,
@@ -58,6 +79,9 @@ class StoreController extends Controller
                     'maps_url' => $store->maps_url,
                     'visit_schedule' => $normalizedSchedule,
                     'is_scheduled_today' => $isScheduledToday,
+                    'checked_in_today' => $checkedInToday,
+                    'today_visit_count' => $storeVisits ? $storeVisits->count() : 0,
+                    'last_checkin_today_at' => $latestVisit?->checkin_time?->toISOString(),
                     'store_image_url' => $this->resolveImageUrl($store->store_image_url),
                     'is_my_store' => $isMine,
                     'created_at' => $store->created_at,

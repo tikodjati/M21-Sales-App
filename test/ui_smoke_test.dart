@@ -2251,4 +2251,88 @@ void main() {
     expect(find.text('Toko Hari Ini'), findsNothing);
     expect(find.text('Rp 1.200.000'), findsWidgets);
   });
+
+  testWidgets('StoreListScreen highlights already checked-in stores today and filters Belum / Sudah Check-in', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final mockStores = [
+      {
+        'id': 31,
+        'user_id': 2,
+        'store_code': 'JOG-010',
+        'sales_name': 'Andriana',
+        'store_name': 'Toko Sudah Dikunjungi',
+        'owner_name': 'Toko Sudah Dikunjungi',
+        'phone_number': '',
+        'address': 'Jl. Malioboro 10',
+        'district': 'DANUREJAN',
+        'latitude': -7.7928,
+        'longitude': 110.3658,
+        'has_coordinates': true,
+        'visit_schedule': 'SELASA 13',
+        'is_scheduled_today': true,
+        'checked_in_today': true,
+        'today_visit_count': 1,
+        'last_checkin_today_at': DateTime.now().toUtc().toIso8601String(),
+        'is_my_store': true,
+      },
+      {
+        'id': 32,
+        'user_id': 2,
+        'store_code': 'JOG-011',
+        'sales_name': 'Andriana',
+        'store_name': 'Toko Belum Dikunjungi',
+        'owner_name': 'Toko Belum Dikunjungi',
+        'phone_number': '',
+        'address': 'Jl. Solo 11',
+        'district': 'DEPOK',
+        'latitude': -7.7820,
+        'longitude': 110.4050,
+        'has_coordinates': true,
+        'visit_schedule': 'SELASA 13',
+        'is_scheduled_today': true,
+        'checked_in_today': false,
+        'today_visit_count': 0,
+        'last_checkin_today_at': null,
+        'is_my_store': true,
+      },
+    ];
+
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        const StoreListScreen(),
+        size: const Size(360, 780),
+        textScale: 1.0,
+        mockStores: mockStores,
+        scheduleMeta: {
+          'date': '2026-12-29',
+          'day_label': 'Selasa',
+          'week_of_month': 5,
+          'cycle': '13',
+          'schedule_code': 'SELASA 13',
+          'is_sunday': false,
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('1 sudah check-in'), findsOneWidget);
+    expect(find.textContaining('Sudah Check-in ·'), findsOneWidget);
+    expect(find.text('Check-in Ulang'), findsOneWidget);
+
+    // Filter Belum (1)
+    await tester.tap(find.text('Belum (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Toko Belum Dikunjungi'), findsOneWidget);
+    expect(find.text('Check-in Kunjungan'), findsOneWidget);
+    expect(find.text('Toko Sudah Dikunjungi'), findsNothing);
+
+    // Filter Sudah Check-in (1)
+    await tester.tap(find.text('Sudah Check-in (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Toko Sudah Dikunjungi'), findsOneWidget);
+    expect(find.text('Toko Belum Dikunjungi'), findsNothing);
+  });
 }

@@ -33,6 +33,7 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
   String _searchQuery = '';
   int _selectedTabIndex = 0;
   bool _onlyWithDebt = false;
+  String _visitFilter = 'all'; // 'all', 'pending', 'checked_in'
 
   @override
   void initState() {
@@ -96,6 +97,7 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
     if (!mounted) return;
 
     if (success) {
+      storeProvider.markCheckedInToday(store.id);
       HapticFeedback.lightImpact();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -161,6 +163,7 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
     if (!mounted) return;
 
     if (success) {
+      context.read<StoreProvider>().unmarkCheckedInToday(store.id);
       HapticFeedback.lightImpact();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -374,10 +377,16 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
     StoreDebtSummary debtSummary,
   ) {
     final isCheckedIn = visitProvider.activeStore?.id == store.id;
+    final isVisitedToday = store.checkedInToday && !isCheckedIn;
     final isCheckingInThisStore = visitProvider.isCheckingInStore(store.id);
     final isCancellingThisStore = visitProvider.isCancellingStore(store.id);
     final isDeviation = storeProvider.isDeviationStore(store.id);
     final deviationReason = storeProvider.deviationReasonFor(store.id);
+
+    final lastVisitTime = store.lastCheckinTodayAt;
+    final visitTimeLabel = lastVisitTime != null
+        ? '${lastVisitTime.hour.toString().padLeft(2, '0')}:${lastVisitTime.minute.toString().padLeft(2, '0')}'
+        : null;
 
     final subtitleParts = <String>[
       if (store.storeCode != null) store.storeCode!,
@@ -387,13 +396,21 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
       if (store.phoneNumber.isNotEmpty) store.phoneNumber,
     ];
 
+    final Color cardBg = isCheckedIn
+        ? AppColors.successSurface
+        : (isVisitedToday ? AppColors.primarySurface : AppColors.surface);
+    final Color? cardBorder = isCheckedIn
+        ? AppColors.success.withValues(alpha: 0.45)
+        : (isVisitedToday
+            ? AppColors.primary.withValues(alpha: 0.4)
+            : (isDeviation ? AppColors.warning.withValues(alpha: 0.45) : null));
+    final double cardBorderWidth = (isCheckedIn || isVisitedToday || isDeviation) ? 1.25 : 1;
+
     return SculptedCard(
       radius: 10,
-      color: isCheckedIn ? AppColors.successSurface : AppColors.surface,
-      borderColor: isCheckedIn
-          ? AppColors.success.withValues(alpha: 0.4)
-          : (isDeviation ? AppColors.warning.withValues(alpha: 0.45) : null),
-      borderWidth: (isCheckedIn || isDeviation) ? 1.2 : 1,
+      color: cardBg,
+      borderColor: cardBorder,
+      borderWidth: cardBorderWidth,
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -431,6 +448,15 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                         label: 'Sesi Check-in Aktif',
                         icon: Icons.check_circle,
                         foreground: AppColors.success,
+                        background: AppColors.surface,
+                      )
+                    else if (isVisitedToday)
+                      StatusTag(
+                        label: visitTimeLabel != null
+                            ? 'Sudah Check-in · $visitTimeLabel'
+                            : 'Sudah Check-in',
+                        icon: Icons.task_alt_rounded,
+                        foreground: AppColors.primary,
                         background: AppColors.surface,
                       ),
                     TextButton.icon(
@@ -526,7 +552,9 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                         color: store.hasCoordinates ? AppColors.primary : AppColors.textMuted,
                       ),
                 label: Text(
-                  store.hasCoordinates ? 'Check-in Kunjungan' : 'Koordinat belum diatur',
+                  !store.hasCoordinates
+                      ? 'Koordinat belum diatur'
+                      : (isVisitedToday ? 'Check-in Ulang' : 'Check-in Kunjungan'),
                 ),
                 onPressed: (!store.hasCoordinates || isCheckingInThisStore)
                     ? null
@@ -684,15 +712,30 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
     final offScheduleCount = storeProvider.offScheduleStores.length;
     final scheduleMeta = storeProvider.scheduleMeta;
 
+    final checkedInTodayCount =
+        activeRouteStores.where((s) => s.checkedInToday || visitProvider.activeStore?.id == s.id).length;
+    final notCheckedInCount = activeRouteStores.length - checkedInTodayCount;
     final storesWithDebtCount = activeRouteStores
         .where((s) => orderProvider.debtSummaryForStore(s.id).hasUnpaidDebt)
         .length;
+    final effectiveVisitFilter = checkedInTodayCount > 0 ? _visitFilter : 'all';
     final effectiveOnlyDebt = _onlyWithDebt && storesWithDebtCount > 0;
-    final debtFiltered = effectiveOnlyDebt
+
+    final visitFiltered = effectiveVisitFilter == 'checked_in'
         ? activeRouteStores
+            .where((s) => s.checkedInToday || visitProvider.activeStore?.id == s.id)
+            .toList()
+        : (effectiveVisitFilter == 'pending'
+            ? activeRouteStores
+                .where((s) => !s.checkedInToday && visitProvider.activeStore?.id != s.id)
+                .toList()
+            : activeRouteStores);
+
+    final debtFiltered = effectiveOnlyDebt
+        ? visitFiltered
             .where((s) => orderProvider.debtSummaryForStore(s.id).hasUnpaidDebt)
             .toList()
-        : activeRouteStores;
+        : visitFiltered;
     final filtered = _filterStores(debtFiltered);
 
     if (allMyStores.isEmpty) {
@@ -777,12 +820,15 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                                   ),
                                   const SizedBox(height: 1),
                                   Text(
-                                    storeProvider.deviationStores.isNotEmpty
-                                        ? '${storeProvider.todayScheduledStores.length} terjadwal · ${storeProvider.deviationStores.length} deviasi'
-                                        : '${storeProvider.todayScheduledStores.length} outlet terjadwal dari ${allMyStores.length} toko binaan',
+                                    checkedInTodayCount > 0
+                                        ? '${storeProvider.todayScheduledStores.length} terjadwal · $checkedInTodayCount sudah check-in'
+                                        : (storeProvider.deviationStores.isNotEmpty
+                                            ? '${storeProvider.todayScheduledStores.length} terjadwal · ${storeProvider.deviationStores.length} deviasi'
+                                            : '${storeProvider.todayScheduledStores.length} outlet terjadwal dari ${allMyStores.length} toko binaan'),
                                     style: TextStyle(
                                       fontSize: 11.5,
-                                      color: AppColors.textMuted,
+                                      color: checkedInTodayCount > 0 ? AppColors.primary : AppColors.textMuted,
+                                      fontWeight: checkedInTodayCount > 0 ? FontWeight.w600 : FontWeight.w400,
                                       fontFeatures: AppTheme.tabularFigures,
                                     ),
                                   ),
@@ -818,25 +864,48 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                         setState(() => _searchQuery = '');
                       },
                     ),
-                    if (storesWithDebtCount > 0) ...[
+                    if (checkedInTodayCount > 0 || storesWithDebtCount > 0) ...[
                       const SizedBox(height: 10),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          TactileFilterChip(
+                            label: 'Semua (${activeRouteStores.length})',
+                            selected: !effectiveOnlyDebt && effectiveVisitFilter == 'all',
+                            onTap: () => setState(() {
+                              _onlyWithDebt = false;
+                              _visitFilter = 'all';
+                            }),
+                          ),
+                          if (checkedInTodayCount > 0) ...[
                             TactileFilterChip(
-                              label: 'Semua (${activeRouteStores.length})',
-                              selected: !effectiveOnlyDebt,
-                              onTap: () => setState(() => _onlyWithDebt = false),
+                              label: 'Belum ($notCheckedInCount)',
+                              selected: effectiveVisitFilter == 'pending',
+                              onTap: () => setState(() {
+                                _visitFilter = 'pending';
+                                _onlyWithDebt = false;
+                              }),
                             ),
-                            const SizedBox(width: 8),
+                            TactileFilterChip(
+                              label: 'Sudah Check-in ($checkedInTodayCount)',
+                              selected: effectiveVisitFilter == 'checked_in',
+                              onTap: () => setState(() {
+                                _visitFilter = 'checked_in';
+                                _onlyWithDebt = false;
+                              }),
+                            ),
+                          ],
+                          if (storesWithDebtCount > 0)
                             TactileFilterChip(
                               label: 'Ada Tagihan ($storesWithDebtCount)',
                               selected: effectiveOnlyDebt,
-                              onTap: () => setState(() => _onlyWithDebt = true),
+                              onTap: () => setState(() {
+                                _onlyWithDebt = !effectiveOnlyDebt;
+                                if (_onlyWithDebt) _visitFilter = 'all';
+                              }),
                             ),
-                          ],
-                        ),
+                        ],
                       ),
                     ],
                   ],
