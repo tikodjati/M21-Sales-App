@@ -605,6 +605,12 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
   }
 
   Widget _buildOtherStoreCard(StoreModel store) {
+    final otherMeta = <String>[
+      if (store.storeCode != null) store.storeCode!,
+      if (store.district != null) store.district!,
+      if (store.visitSchedule != null) store.visitSchedule!,
+    ];
+
     return SculptedCard(
       radius: 10,
       color: AppColors.surface,
@@ -638,6 +644,15 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
               ],
             ),
           ),
+          if (otherMeta.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(
+              otherMeta.join(' · '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+            ),
+          ],
           const SizedBox(height: 6),
           Row(
             children: [

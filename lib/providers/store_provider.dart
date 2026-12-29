@@ -14,6 +14,7 @@ class StoreProvider extends ChangeNotifier {
   final Map<int, String> _deviationReasons = {};
   bool _isLoading = false;
   String? _errorMessage;
+  StoreModel? _lastRegisteredStore;
   final Map<String, StoreProductHistoryResult> _historyCache = {};
   final Set<String> _loadingHistoryKeys = {};
   final Map<String, String> _historyErrors = {};
@@ -71,6 +72,7 @@ class StoreProvider extends ChangeNotifier {
 
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+  StoreModel? get lastRegisteredStore => _lastRegisteredStore;
 
   String _historyKey(int storeId, String period) => '$storeId:$period';
 
@@ -111,6 +113,7 @@ class StoreProvider extends ChangeNotifier {
     _stores = [];
     _scheduleMeta = null;
     _deviationReasons.clear();
+    _lastRegisteredStore = null;
     _isLoading = false;
     _errorMessage = null;
     _historyCache.clear();
@@ -293,6 +296,7 @@ class StoreProvider extends ChangeNotifier {
           Map<String, dynamic>.from(rawStore as Map),
           currentUserId: null,
         );
+        _lastRegisteredStore = newStore;
         _stores.insert(0, newStore);
         _isLoading = false;
         notifyListeners();

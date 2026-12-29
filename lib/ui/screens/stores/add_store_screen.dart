@@ -247,9 +247,14 @@ class _AddStoreScreenState extends State<AddStoreScreen> {
     if (!mounted) return;
 
     if (success) {
+      final createdCode = storeProvider.lastRegisteredStore?.storeCode;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Toko baru berhasil didaftarkan!'),
+          content: Text(
+            createdCode != null && createdCode.isNotEmpty
+                ? 'Toko baru berhasil didaftarkan ($createdCode).'
+                : 'Toko baru berhasil didaftarkan!',
+          ),
           backgroundColor: AppColors.success,
         ),
       );
@@ -363,6 +368,11 @@ class _AddStoreScreenState extends State<AddStoreScreen> {
                 Text(
                   '2. Identitas & Kontak Toko',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.textPrimary),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Kode toko berawalan JOG-000xxxx dibuat otomatis berurutan saat disimpan.',
+                  style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                 ),
                 const SizedBox(height: 10),
                 TextFormField(

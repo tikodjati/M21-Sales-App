@@ -36,14 +36,14 @@ class Store extends Model
 
     /**
      * Menghasilkan kode toko berurutan mengikuti format JOG-000xxxx
-     * (mis. terakhir JOG-0001 -> JOG-0002, atau JOG-0002320 -> JOG-0002321).
+     * (mis. terakhir JOG-0001 -> JOG-0002, JOG-0002320 -> JOG-0002321, JOG-0010000 -> JOG-0010001).
      */
     public static function generateNextStoreCode(): string
     {
         $maxNum = 0;
         $codes = static::query()->whereNotNull('store_code')->pluck('store_code');
         foreach ($codes as $code) {
-            if (preg_match('/^JOG-000(\d+)$/i', trim((string) $code), $m)) {
+            if (preg_match('/^JOG-(\d+)$/i', trim((string) $code), $m)) {
                 $num = (int) $m[1];
                 if ($num > $maxNum) {
                     $maxNum = $num;
@@ -51,7 +51,10 @@ class Store extends Model
             }
         }
 
-        return 'JOG-000' . ($maxNum + 1);
+        $next = $maxNum + 1;
+        return $next < 10000
+            ? 'JOG-000' . $next
+            : 'JOG-' . str_pad((string) $next, 7, '0', STR_PAD_LEFT);
     }
 
     public function user()

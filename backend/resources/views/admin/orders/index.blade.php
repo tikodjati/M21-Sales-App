@@ -99,7 +99,12 @@
               @endphp
               <tr>
                 <td>
-                  <div class="fw-600" style="color:var(--text-primary);">{{ $order->store?->store_name ?? 'Toko' }}</div>
+                  <div class="fw-600" style="color:var(--text-primary); display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <span>{{ $order->store?->store_name ?? 'Toko' }}</span>
+                    @if (!empty($order->store?->store_code))
+                      <span class="sku-tag">{{ $order->store->store_code }}</span>
+                    @endif
+                  </div>
                   <div class="meta-row">
                     <span class="order-code">#{{ $order->order_number }}</span>
                     <span class="meta-dot" aria-hidden="true">&middot;</span>

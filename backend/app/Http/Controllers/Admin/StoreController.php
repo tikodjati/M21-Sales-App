@@ -137,7 +137,7 @@ class StoreController extends Controller
 
         $validated['store_code'] = isset($validated['store_code']) && trim($validated['store_code']) !== ''
             ? strtoupper(trim($validated['store_code']))
-            : null;
+            : ($store->store_code ?: Store::generateNextStoreCode());
         $validated['phone_number'] = isset($validated['phone_number']) && trim($validated['phone_number']) !== ''
             ? trim($validated['phone_number'])
             : null;

@@ -210,6 +210,19 @@ class VisitScheduleAndDeviationTest extends TestCase
         ]);
         $res2->assertCreated()
             ->assertJsonPath('data.store_code', 'JOG-0002322');
+
+        // Saat kode melampaui 9999 -> tetap valid & ter-padding 7 digit (JOG-0010001)
+        Store::create([
+            'user_id' => $sales->id,
+            'store_code' => 'JOG-0010000',
+            'store_name' => 'Toko Lima Digit',
+            'owner_name' => 'Pak Adi',
+            'phone_number' => null,
+            'address' => 'Jl. Wates',
+            'latitude' => -7.80,
+            'longitude' => 110.20,
+        ]);
+        $this->assertSame('JOG-0010001', Store::generateNextStoreCode());
     }
 
     public function test_cleanup_legacy_data_seeder_removes_non_excel_sales_stores_and_orders(): void

@@ -8,6 +8,9 @@
       <h1 class="page-title">Pesanan #{{ $order->order_number }}</h1>
       <div class="page-subtitle meta-row" style="font-size:13px;">
         <span>{{ $order->store?->store_name ?? 'Toko' }}</span>
+        @if (!empty($order->store?->store_code))
+          <span class="sku-tag">{{ $order->store->store_code }}</span>
+        @endif
         <span class="meta-dot" aria-hidden="true">&middot;</span>
         <span>Sales: {{ $order->user?->name ?? 'Sales' }}</span>
         <span class="meta-dot" aria-hidden="true">&middot;</span>
