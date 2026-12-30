@@ -270,13 +270,48 @@ class SalesTimelineTest extends TestCase
             ->assertSee('Andriana Test')
             ->assertSee('Sedang Perjalanan');
 
-        // Detail Rute Sales tertentu
+        // Detail Rute Sales tertentu (harus memuat Leaflet self-hosted tanpa CDN unpkg)
         $this->actingAs($this->admin)
             ->get('/admin/timeline?sales_id=' . $this->salesA->id)
             ->assertOk()
             ->assertSee('Peta Rute Perjalanan')
             ->assertSee('salesRouteMap')
+            ->assertSee('vendor/leaflet/leaflet.js', false)
+            ->assertSee('vendor/leaflet/leaflet.css', false)
+            ->assertDontSee('unpkg.com', false)
             ->assertSee('Check-in di Toko Malioboro Satu')
             ->assertSee('JOG-0009001');
+    }
+
+    public function test_anomaly_indicators_detect_missing_gps_and_idle_gap(): void
+    {
+        $service = app(SalesTimelineService::class);
+        $shift = $service->startShift($this->salesA, null, null, 'Tanpa GPS');
+        $event = SalesTimelineEvent::where('sales_shift_id', $shift['shift']->id)->first();
+        $event->update(['recorded_at' => now()->subHours(3)]);
+        $service->recordEvent(
+            user: $this->salesA,
+            eventType: SalesTimelineEvent::TYPE_DEVIATION_CHECKIN,
+            title: 'Check-in tanpa GPS',
+            storeId: $this->storeA->id,
+            latitude: null,
+            longitude: null,
+            isDeviation: true,
+        );
+
+        $timeline = $service->getDailyTimeline($this->salesA, $service->todayJakarta());
+        $anomalies = $timeline['summary']['anomalies'];
+
+        $this->assertTrue($anomalies['no_gps_points']);
+        $this->assertTrue($anomalies['has_long_idle']);
+        $this->assertTrue($anomalies['has_deviations']);
+        $this->assertContains('Belum ada GPS', $anomalies['alerts']);
+        $this->assertContains('1 deviasi', $anomalies['alerts']);
+
+        $this->actingAs($this->admin)
+            ->get('/admin/timeline')
+            ->assertOk()
+            ->assertSee('Belum ada GPS')
+            ->assertSee('1 deviasi');
     }
 }

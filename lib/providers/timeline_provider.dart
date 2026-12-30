@@ -23,6 +23,8 @@ class TimelineProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _isSubmittingShift = false;
   bool _isPinging = false;
+  bool _gpsUnavailableWarning = false;
+  bool _autoStartAttempted = false;
   String? _errorMessage;
   String? _statusMessage;
   Timer? _pingTimer;
@@ -44,6 +46,7 @@ class TimelineProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isSubmittingShift => _isSubmittingShift;
   bool get isPinging => _isPinging;
+  bool get gpsUnavailableWarning => _gpsUnavailableWarning;
   String? get errorMessage => _errorMessage;
   String? get statusMessage => _statusMessage;
 
@@ -181,6 +184,9 @@ class TimelineProvider extends ChangeNotifier {
       if (coords != null) {
         _lastPingLat = coords.latitude;
         _lastPingLng = coords.longitude;
+        _gpsUnavailableWarning = false;
+      } else {
+        _gpsUnavailableWarning = true;
       }
       _statusMessage = body['message']?.toString() ?? 'Perjalanan dimulai.';
       _startPeriodicTimer();
@@ -226,6 +232,7 @@ class TimelineProvider extends ChangeNotifier {
           : <String, dynamic>{};
 
       _activeShift = null;
+      _gpsUnavailableWarning = false;
       _stopPeriodicTimer();
       _statusMessage = body['message']?.toString() ?? 'Perjalanan selesai.';
       await fetchTimeline(date: todayDateString());
@@ -259,11 +266,13 @@ class TimelineProvider extends ChangeNotifier {
     try {
       final coords = await _fetchCurrentPosition();
       if (coords == null) {
+        _gpsUnavailableWarning = true;
         if (force) {
           _errorMessage = 'GPS belum aktif atau izin lokasi belum diberikan.';
         }
         return false;
       }
+      _gpsUnavailableWarning = false;
 
       if (!force && _lastPingLat != null && _lastPingLng != null) {
         final delta = Geolocator.distanceBetween(
@@ -339,6 +348,38 @@ class TimelineProvider extends ChangeNotifier {
     _pingTimer = null;
   }
 
+  /// Memulai sesi perjalanan secara otomatis & transparan saat sales login/membuka aplikasi.
+  /// Tidak memaksa restart jika sales sudah sengaja menekan "Akhiri Perjalanan" hari ini.
+  Future<void> ensureAutoShiftStarted() async {
+    if (_autoStartAttempted || _isSubmittingShift) return;
+    _autoStartAttempted = true;
+
+    await fetchTimeline(date: todayDateString());
+    if (hasActiveShift) {
+      final coords = await _fetchCurrentPosition();
+      _gpsUnavailableWarning = coords == null;
+      notifyListeners();
+      return;
+    }
+
+    if (_summary.shiftStatus == 'ended' || _summary.shiftStatus == 'auto_closed') {
+      return;
+    }
+
+    await startShift(notes: 'Sesi perjalanan dimulai otomatis saat login.');
+  }
+
+  /// Mengakhiri sesi perjalanan secara otomatis saat sales logout (maks 4 detik agar logout tidak macet).
+  Future<void> stopShiftOnLogout() async {
+    if (!hasActiveShift) return;
+    try {
+      await endShift(notes: 'Sesi perjalanan berakhir otomatis saat logout.')
+          .timeout(const Duration(seconds: 4));
+    } catch (_) {
+      _stopPeriodicTimer();
+    }
+  }
+
   void reset() {
     _stopPeriodicTimer();
     _activeShift = null;
@@ -346,6 +387,8 @@ class TimelineProvider extends ChangeNotifier {
     _summary = const SalesTimelineSummary();
     _events = [];
     _selectedDate = todayDateString();
+    _gpsUnavailableWarning = false;
+    _autoStartAttempted = false;
     _errorMessage = null;
     _statusMessage = null;
     _lastPingLat = null;

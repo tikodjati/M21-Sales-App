@@ -222,6 +222,28 @@ class _LoginScreenState extends State<LoginScreen> {
                                   )
                                 : const Text('Masuk ke Sistem'),
                           ),
+                          const SizedBox(height: 12),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.location_on_outlined,
+                                size: 15,
+                                color: AppColors.textMuted,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'Sesi perjalanan & lokasi dicatat otomatis saat aplikasi dibuka selama jam kerja, dan berhenti saat Logout atau Akhiri Perjalanan.',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textMuted,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                           if (kDebugMode) ...[
                             const SizedBox(height: 20),
                             const Divider(),

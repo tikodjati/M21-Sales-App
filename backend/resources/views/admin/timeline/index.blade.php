@@ -3,7 +3,7 @@
 @section('title', 'Linimasa Sales')
 
 @push('head')
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="{{ asset('vendor/leaflet/leaflet.css') }}">
   <style>
     .timeline-grid {
       display: grid;
@@ -276,6 +276,15 @@
       </div>
     </section>
 
+    @if (!empty($sm['anomalies']['alerts']))
+      <div class="alert alert-warning" role="status" style="margin-bottom:14px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:var(--status-warning-bg); color:var(--status-warning-text); border:1px solid var(--status-warning-ring); border-radius:var(--radius-md); padding:10px 14px; font-size:13px;">
+        <strong>Catatan Pemantauan:</strong>
+        @foreach ($sm['anomalies']['alerts'] as $alertLabel)
+          <span class="badge badge-warning">{{ $alertLabel }}</span>
+        @endforeach
+      </div>
+    @endif
+
     <div class="timeline-grid">
       {{-- Peta Rute --}}
       <section class="card card-flush" aria-label="Peta rute perjalanan">
@@ -441,6 +450,13 @@
                         WIB
                       </div>
                     @endif
+                    @if (!empty($row['anomalies']['alerts']))
+                      <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">
+                        @foreach ($row['anomalies']['alerts'] as $alertLabel)
+                          <span class="badge badge-warning">{{ $alertLabel }}</span>
+                        @endforeach
+                      </div>
+                    @endif
                   </td>
                   <td>
                     @if ($row['last_event_title'])
@@ -484,7 +500,7 @@
 
 @if ($selectedSales && $timeline && count($timeline['route_points']) > 0)
   @push('scripts')
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+    <script src="{{ asset('vendor/leaflet/leaflet.js') }}"></script>
     <script>
       (function () {
         const container = document.getElementById('salesRouteMap');

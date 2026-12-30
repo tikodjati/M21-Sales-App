@@ -200,14 +200,41 @@ class _SalesTimelineScreenState extends State<SalesTimelineScreen> {
           const SizedBox(height: 6),
           Text(
             isActive
-                ? 'Posisi GPS dicatat otomatis tiap 3 menit saat aplikasi terbuka dan Anda berpindah minimal 30 meter.'
-                : 'Mulai perjalanan agar aktivitas kunjungan, pesanan, dan rute GPS terekam otomatis untuk manajer.',
+                ? 'Posisi GPS dicatat otomatis tiap 3 menit saat aplikasi terbuka (berpindah minimal 30 meter). Pencatatan berhenti saat Logout atau Akhiri Perjalanan.'
+                : 'Sesi perjalanan dimulai otomatis saat Anda membuka aplikasi di jam kerja. Anda juga dapat memulainya kembali secara manual di sini.',
             style: TextStyle(
               fontSize: 12.5,
               color: AppColors.textSecondary,
               height: 1.4,
             ),
           ),
+          if (isActive && provider.gpsUnavailableWarning) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: AppColors.warningSurface,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.gps_off_rounded, size: 16, color: AppColors.warning),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'GPS belum aktif atau izin lokasi ditolak. Aktifkan lokasi lalu tekan Catat Posisi.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.warning,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Wrap(
             spacing: 12,

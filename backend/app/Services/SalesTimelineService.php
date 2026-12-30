@@ -390,6 +390,7 @@ class SalesTimelineService
                 'shift_status' => $shift?->status ?? 'none',
                 'last_seen_at' => $lastEvent?->recorded_at?->toISOString(),
                 'last_seen_label' => $lastEvent?->recorded_at?->copy()->timezone(VisitScheduleService::TIMEZONE)->format('H:i'),
+                'anomalies' => $this->computeAnomalies($events, $shift, $date),
             ],
             'events' => $formattedEvents,
             'route_points' => $routePoints,
@@ -430,6 +431,7 @@ class SalesTimelineService
         $totalOrders = 0;
         $totalOrderValue = 0.0;
         $totalDistanceKm = 0.0;
+        $anomalySalesCount = 0;
 
         foreach ($salesUsers as $sales) {
             $shift = $shiftsByUser->get($sales->id)?->first();
@@ -449,9 +451,13 @@ class SalesTimelineService
 
             $lastEventWithCoord = $events->filter(fn (SalesTimelineEvent $e) => $e->hasCoordinates())->last();
             $lastEvent = $events->last();
+            $anomalies = $this->computeAnomalies($events, $shift, $date);
 
             if ($shift?->status === 'active') {
                 $activeShiftCount++;
+            }
+            if (!empty($anomalies['alerts'])) {
+                $anomalySalesCount++;
             }
             $totalVisits += $visitCount;
             $totalDeviations += $deviationCount;
@@ -477,6 +483,7 @@ class SalesTimelineService
                 'last_seen_label' => $lastEvent?->recorded_at?->copy()->timezone(VisitScheduleService::TIMEZONE)->format('H:i'),
                 'last_latitude' => $lastEventWithCoord?->latitude,
                 'last_longitude' => $lastEventWithCoord?->longitude,
+                'anomalies' => $anomalies,
             ];
         }
 
@@ -485,6 +492,7 @@ class SalesTimelineService
             'totals' => [
                 'sales_count' => $salesUsers->count(),
                 'active_shift_count' => $activeShiftCount,
+                'anomaly_sales_count' => $anomalySalesCount,
                 'total_visits' => $totalVisits,
                 'total_deviations' => $totalDeviations,
                 'total_orders' => $totalOrders,
@@ -548,6 +556,79 @@ class SalesTimelineService
         $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
 
         return $earthRadius * $c;
+    }
+
+    /**
+     * Menghitung indikator anomali faktual untuk membantu manajer memantau
+     * kedisiplinan lapangan secara transparan (tanpa pelacakan diam-diam).
+     *
+     * @return array{
+     *   no_gps_points: bool,
+     *   idle_gap_minutes: int,
+     *   has_long_idle: bool,
+     *   has_deviations: bool,
+     *   alerts: array<int, string>
+     * }
+     */
+    private function computeAnomalies(Collection $events, ?SalesShift $shift, string $dateJakarta): array
+    {
+        $coordCount = $events->filter(fn (SalesTimelineEvent $e) => $e->hasCoordinates())->count();
+        $hasActivity = $shift !== null || $events->isNotEmpty();
+        $noGpsPoints = $hasActivity && $coordCount === 0;
+
+        $deviationCount = $events->where('event_type', SalesTimelineEvent::TYPE_DEVIATION_CHECKIN)->count();
+        $hasDeviations = $deviationCount > 0;
+
+        $maxGapMinutes = 0;
+        $orderedTimes = $events
+            ->pluck('recorded_at')
+            ->filter(fn ($dt) => $dt instanceof Carbon)
+            ->sortBy(fn (Carbon $dt) => $dt->getTimestamp())
+            ->values();
+
+        for ($i = 1; $i < $orderedTimes->count(); $i++) {
+            $gap = (int) $orderedTimes[$i - 1]->diffInMinutes($orderedTimes[$i]);
+            if ($gap > $maxGapMinutes) {
+                $maxGapMinutes = $gap;
+            }
+        }
+
+        // Jika shift masih aktif hari ini pada jam kerja (08:00 - 17:00 WIB), hitung jeda sejak aktivitas terakhir
+        $nowWib = Carbon::now(VisitScheduleService::TIMEZONE);
+        if (
+            $shift?->status === 'active'
+            && $dateJakarta === $nowWib->toDateString()
+            && $nowWib->hour >= 8
+            && $nowWib->hour < 17
+        ) {
+            $lastRef = $orderedTimes->last() ?? $shift->started_at;
+            if ($lastRef instanceof Carbon) {
+                $currentGap = (int) $lastRef->copy()->timezone(VisitScheduleService::TIMEZONE)->diffInMinutes($nowWib);
+                if ($currentGap > $maxGapMinutes) {
+                    $maxGapMinutes = $currentGap;
+                }
+            }
+        }
+
+        $hasLongIdle = $maxGapMinutes >= 120;
+        $alerts = [];
+        if ($noGpsPoints) {
+            $alerts[] = 'Belum ada GPS';
+        }
+        if ($hasLongIdle) {
+            $alerts[] = 'Jeda ' . $maxGapMinutes . ' mnt';
+        }
+        if ($hasDeviations) {
+            $alerts[] = $deviationCount . ' deviasi';
+        }
+
+        return [
+            'no_gps_points' => $noGpsPoints,
+            'idle_gap_minutes' => $maxGapMinutes,
+            'has_long_idle' => $hasLongIdle,
+            'has_deviations' => $hasDeviations,
+            'alerts' => $alerts,
+        ];
     }
 
     private function autoCloseShift(SalesShift $shift): void

@@ -55,8 +55,8 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
       }
       try {
         final timelineProvider = context.read<TimelineProvider>();
-        if (!timelineProvider.isLoading && timelineProvider.events.isEmpty) {
-          timelineProvider.fetchTimeline();
+        if (user == null || !user.isAdmin) {
+          timelineProvider.ensureAutoShiftStarted();
         }
       } catch (_) {}
     });
@@ -1128,11 +1128,18 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
               }
               if (!timeline.hasActiveShift) return const SizedBox.shrink();
               final shift = timeline.activeShift!;
+              final gpsWarning = timeline.gpsUnavailableWarning;
+              final stripBg = gpsWarning ? AppColors.warningSurface : AppColors.successSurface;
+              final stripFg = gpsWarning ? AppColors.warning : AppColors.success;
+              final stripText = gpsWarning
+                  ? 'Perjalanan aktif · GPS belum aktif (ketuk untuk cek)'
+                  : 'Perjalanan aktif sejak ${shift.startedTimeLabel ?? '-'} WIB · ${timeline.summary.totalDistanceKm.toStringAsFixed(2)} km';
+
               return ResponsiveConstrainedBody(
                 maxWidth: 1100,
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: Material(
-                  color: AppColors.successSurface,
+                  color: stripBg,
                   borderRadius: BorderRadius.circular(8),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
@@ -1145,18 +1152,18 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                             width: 8,
                             height: 8,
                             decoration: BoxDecoration(
-                              color: AppColors.success,
+                              color: stripFg,
                               shape: BoxShape.circle,
                             ),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Perjalanan aktif sejak ${shift.startedTimeLabel ?? '-'} WIB · ${timeline.summary.totalDistanceKm.toStringAsFixed(2)} km',
+                              stripText,
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.success,
+                                color: stripFg,
                                 fontFeatures: AppTheme.tabularFigures,
                               ),
                               maxLines: 1,
@@ -1164,7 +1171,7 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
                             ),
                           ),
                           const SizedBox(width: 6),
-                          Icon(Icons.chevron_right_rounded, size: 16, color: AppColors.success),
+                          Icon(Icons.chevron_right_rounded, size: 16, color: stripFg),
                         ],
                       ),
                     ),

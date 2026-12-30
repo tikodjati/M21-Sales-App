@@ -904,7 +904,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.text('Check-in Kunjungan').first,
+      find.text('Check-in Kunjungan'),
       150,
       scrollable: find.byType(Scrollable).at(1),
     );
@@ -1998,7 +1998,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.text('Riwayat').first,
+      find.text('Riwayat'),
       150,
       scrollable: find.byType(Scrollable).at(1),
     );
@@ -2072,7 +2072,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.text('Riwayat').first,
+      find.text('Riwayat'),
       150,
       scrollable: find.byType(Scrollable).at(1),
     );
@@ -2641,6 +2641,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(ApiClient.sessionExpiredMessage), findsOneWidget);
     expect(find.text('Unauthenticated.'), findsNothing);
+    expect(
+      find.textContaining('dicatat otomatis saat aplikasi dibuka'),
+      findsOneWidget,
+    );
+  });
+
+  test('TimelineProvider.ensureAutoShiftStarted starts once when none and respects ended shift', () async {
+    final apiClient = ApiClient();
+    apiClient.dio.httpClientAdapter = _MockApiAdapter();
+    final provider = TimelineProvider(
+      apiClient,
+      enablePeriodicPing: false,
+      positionFetcher: () async => null, // simulasi GPS mati
+    );
+
+    await provider.ensureAutoShiftStarted();
+    expect(provider.hasActiveShift, isTrue);
+    expect(provider.gpsUnavailableWarning, isTrue);
+
+    await provider.endShift();
+    expect(provider.hasActiveShift, isFalse);
+
+    // Panggilan kedua dalam sesi yang sama tidak memaksa start ulang
+    await provider.ensureAutoShiftStarted();
+    expect(provider.hasActiveShift, isFalse);
   });
 }
 

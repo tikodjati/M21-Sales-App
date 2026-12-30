@@ -473,6 +473,10 @@ class _SalesProfileTab extends StatelessWidget {
                       icon: const Icon(Icons.logout_rounded, size: 19),
                       label: const Text('Keluar dari Aplikasi'),
                       onPressed: () async {
+                        try {
+                          await context.read<TimelineProvider>().stopShiftOnLogout();
+                        } catch (_) {}
+                        if (!context.mounted) return;
                         context.read<VisitProvider>().clearActiveVisit();
                         context.read<OrderProvider>().reset();
                         context.read<StoreProvider>().reset();
