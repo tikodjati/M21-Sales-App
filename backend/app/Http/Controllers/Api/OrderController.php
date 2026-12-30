@@ -9,6 +9,7 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Store;
 use App\Models\Visit;
+use App\Services\SalesTimelineService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -262,6 +263,19 @@ class OrderController extends Controller
                 'proof_of_transfer_url' => $proofPath,
             ]);
 
+            $methodLabel = strtoupper((string) $request->payment_method);
+            app(SalesTimelineService::class)->recordEvent(
+                user: $currentUser,
+                eventType: 'order',
+                title: 'Pesanan #' . $order->order_number,
+                description: $store->store_name . ' - Metode ' . $methodLabel . ($trimmedNotes !== '' ? ' - Catatan: ' . $trimmedNotes : ''),
+                storeId: $store->id,
+                amount: (float) $grandTotal,
+                latitude: $store->latitude !== null ? (float) $store->latitude : null,
+                longitude: $store->longitude !== null ? (float) $store->longitude : null,
+                meta: ['order_id' => $order->id, 'order_number' => $order->order_number, 'payment_method' => $request->payment_method],
+            );
+
             return response()->json([
                 'message' => 'Pesanan berhasil dibuat dan otomatis disetujui (Auto-approved).',
                 'order_id' => $order->id,
@@ -423,6 +437,19 @@ class OrderController extends Controller
             $responseMessage = $isNowFullyPaid
                 ? 'Tagihan #' . $order->order_number . ' berhasil dilunasi.'
                 : 'Cicilan ' . $payNowFmt . ' dicatat. Sisa tagihan: ' . $remainingFmt . '.';
+
+            $store = $order->store;
+            app(SalesTimelineService::class)->recordEvent(
+                user: $currentUser,
+                eventType: 'payment',
+                title: ($isNowFullyPaid ? 'Pelunasan #' : 'Cicilan #') . $order->order_number,
+                description: ($store?->store_name ?? 'Toko') . ' - ' . $methodLabel . ($noteText !== '' ? ' - ' . $noteText : ''),
+                storeId: $order->store_id,
+                amount: (float) $payNow,
+                latitude: $store?->latitude !== null ? (float) $store->latitude : null,
+                longitude: $store?->longitude !== null ? (float) $store->longitude : null,
+                meta: ['order_id' => $order->id, 'is_fully_paid' => $isNowFullyPaid, 'settlement_method' => $validated['settlement_method'] ?? 'cash'],
+            );
 
             return response()->json([
                 'message' => $responseMessage,

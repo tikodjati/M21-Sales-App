@@ -8,6 +8,7 @@
     (function(){try{if(localStorage.getItem('m21_theme')==='dark'){document.documentElement.classList.add('dark');}}catch(_){}})();
   </script>
   <link rel="stylesheet" href="{{ asset('css/admin.css') }}">
+  @stack('head')
 </head>
 <body>
   <a href="#main-content" class="skip-link">Langsung ke konten utama</a>
@@ -55,6 +56,12 @@
                 @if (($navPendingReturnsCount ?? 0) > 0)
                   <span class="nav-badge tabular" aria-label="{{ $navPendingReturnsCount }} retur menunggu persetujuan">{{ $navPendingReturnsCount }}</span>
                 @endif
+              </a>
+            </li>
+            <li>
+              <a href="{{ route('admin.timeline.index') }}" class="nav-link {{ request()->routeIs('admin.timeline.*') ? 'active' : '' }}" @if(request()->routeIs('admin.timeline.*')) aria-current="page" @endif>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/><path d="M12 19h4.5a3.5 3.5 0 0 0 0-7h-8a3.5 3.5 0 0 1 0-7H12"/></svg>
+                <span>Linimasa Sales</span>
               </a>
             </li>
           </ul>
@@ -180,6 +187,7 @@
             </a>
           </li>
           <li><a href="{{ route('admin.products.index') }}" class="nav-link {{ request()->routeIs('admin.products.*') ? 'active' : '' }}">Master Produk</a></li>
+          <li><a href="{{ route('admin.timeline.index') }}" class="nav-link {{ request()->routeIs('admin.timeline.*') ? 'active' : '' }}">Linimasa Sales</a></li>
           <li><a href="{{ route('admin.stores.index') }}" class="nav-link {{ request()->routeIs('admin.stores.*') ? 'active' : '' }}">Data Toko</a></li>
           <li><a href="{{ route('admin.users.index') }}" class="nav-link {{ request()->routeIs('admin.users.*') ? 'active' : '' }}">Akun Sales</a></li>
         </ul>
@@ -207,6 +215,7 @@
       <li class="cmd-item" role="option" data-keywords="master produk barang harga pack box"><a href="{{ route('admin.products.index') }}"><span>Master Produk / Barang</span><span class="text-muted">Halaman</span></a></li>
       <li class="cmd-item" role="option" data-keywords="pesanan order tagihan cicilan"><a href="{{ route('admin.orders.index') }}"><span>Pesanan &amp; Tagihan</span><span class="text-muted">Halaman</span></a></li>
       <li class="cmd-item" role="option" data-keywords="retur kiriman tagihan barang rusak pengembalian approval"><a href="{{ route('admin.returns.index') }}"><span>Approval Retur Kiriman &amp; Tagihan</span><span class="text-muted">Halaman</span></a></li>
+      <li class="cmd-item" role="option" data-keywords="linimasa timeline sfa perjalanan rute peta gps sales"><a href="{{ route('admin.timeline.index') }}"><span>Linimasa Perjalanan Sales (SFA)</span><span class="text-muted">Halaman</span></a></li>
       <li class="cmd-item" role="option" data-keywords="overdue jatuh tempo menunggak"><a href="{{ route('admin.orders.index', ['filter' => 'overdue']) }}"><span>Filter Tagihan Overdue</span><span class="text-muted">Filter</span></a></li>
       <li class="cmd-item" role="option" data-keywords="transfer bri verifikasi bukti"><a href="{{ route('admin.orders.index', ['filter' => 'transfer_pending']) }}"><span>Verifikasi Transfer BRI</span><span class="text-muted">Filter</span></a></li>
       <li class="cmd-item" role="option" data-keywords="toko teritori peta gps"><a href="{{ route('admin.stores.index') }}"><span>Data Toko &amp; Teritori</span><span class="text-muted">Halaman</span></a></li>
@@ -216,5 +225,6 @@
   </dialog>
 
   <script src="{{ asset('js/admin.js') }}"></script>
+  @stack('scripts')
 </body>
 </html>

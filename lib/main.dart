@@ -8,6 +8,7 @@ import 'providers/auth_provider.dart';
 import 'providers/order_provider.dart';
 import 'providers/store_provider.dart';
 import 'providers/theme_provider.dart';
+import 'providers/timeline_provider.dart';
 import 'providers/visit_provider.dart';
 import 'ui/screens/auth/login_screen.dart';
 import 'ui/screens/home/admin_home_screen.dart';
@@ -28,6 +29,7 @@ void main() async {
         ChangeNotifierProvider(create: (_) => StoreProvider(apiClient)),
         ChangeNotifierProvider(create: (_) => VisitProvider(apiClient)),
         ChangeNotifierProvider(create: (_) => OrderProvider(apiClient)),
+        ChangeNotifierProvider(create: (_) => TimelineProvider(apiClient)),
       ],
       child: const M21SalesApp(),
     ),

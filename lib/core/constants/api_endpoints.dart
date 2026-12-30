@@ -353,6 +353,12 @@ class ApiEndpoints {
   // Returns (Retur Kiriman & Tagihan)
   static String get returns => '$baseUrl/returns';
 
+  // SFA Linimasa & Perekam Perjalanan Sales
+  static String get timeline => '$baseUrl/timeline';
+  static String get timelineShiftStart => '$baseUrl/timeline/shift/start';
+  static String get timelineShiftEnd => '$baseUrl/timeline/shift/end';
+  static String get timelinePing => '$baseUrl/timeline/ping';
+
   // Bank Account Info
   static const String briAccountNumber = '300601003045505';
   static const String briAccountName = 'PT M21 Corporation';

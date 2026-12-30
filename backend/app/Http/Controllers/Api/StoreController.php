@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Store;
 use App\Models\Visit;
+use App\Services\SalesTimelineService;
 use App\Services\StoreProductHistoryService;
 use App\Services\StoreProductRecommendationService;
 use App\Services\VisitScheduleService;
@@ -148,6 +149,17 @@ class StoreController extends Controller
                 'store_image_url' => $imagePath,
             ]);
         });
+
+        app(SalesTimelineService::class)->recordEvent(
+            user: $currentUser,
+            eventType: 'new_store',
+            title: 'Tambah Toko ' . $store->store_name,
+            description: 'Kode toko ' . $store->store_code . ($store->district ? ' - ' . $store->district : ''),
+            storeId: $store->id,
+            latitude: (float) $store->latitude,
+            longitude: (float) $store->longitude,
+            meta: ['store_code' => $store->store_code],
+        );
 
         return response()->json([
             'message' => 'Toko baru berhasil didaftarkan.',

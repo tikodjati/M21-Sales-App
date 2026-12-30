@@ -7,6 +7,7 @@ import '../../../providers/auth_provider.dart';
 import '../../../providers/order_provider.dart';
 import '../../../providers/store_provider.dart';
 import '../../../providers/theme_provider.dart';
+import '../../../providers/timeline_provider.dart';
 import '../../../providers/visit_provider.dart';
 import '../../widgets/app_ui_components.dart';
 import '../../widgets/server_config_dialog.dart';
@@ -475,6 +476,9 @@ class _SalesProfileTab extends StatelessWidget {
                         context.read<VisitProvider>().clearActiveVisit();
                         context.read<OrderProvider>().reset();
                         context.read<StoreProvider>().reset();
+                        try {
+                          context.read<TimelineProvider>().reset();
+                        } catch (_) {}
                         await authProvider.logout();
                         if (!context.mounted) return;
                         Navigator.of(context).popUntil((route) => route.isFirst);

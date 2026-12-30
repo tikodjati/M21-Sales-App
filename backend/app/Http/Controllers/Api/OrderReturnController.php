@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\OrderReturn;
 use App\Services\OrderReturnService;
+use App\Services\SalesTimelineService;
 use Illuminate\Http\Request;
 
 class OrderReturnController extends Controller
@@ -93,6 +94,19 @@ class OrderReturnController extends Controller
             $validated,
             $request->file('photo'),
             false
+        );
+
+        $store = $order->store;
+        app(SalesTimelineService::class)->recordEvent(
+            user: $currentUser,
+            eventType: 'return',
+            title: 'Retur #' . $orderReturn->return_number,
+            description: ($store?->store_name ?? 'Toko') . ' - ' . $orderReturn->reason,
+            storeId: $order->store_id,
+            amount: (float) $orderReturn->total_return_amount,
+            latitude: $store?->latitude !== null ? (float) $store->latitude : null,
+            longitude: $store?->longitude !== null ? (float) $store->longitude : null,
+            meta: ['return_id' => $orderReturn->id, 'return_type' => $orderReturn->return_type],
         );
 
         return response()->json([

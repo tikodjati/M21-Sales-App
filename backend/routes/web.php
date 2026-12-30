@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\OrderReturnController as AdminOrderReturnController;
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\StoreController as AdminStoreController;
+use App\Http\Controllers\Admin\TimelineController as AdminTimelineController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use Illuminate\Support\Facades\Route;
 
@@ -46,6 +47,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/returns/{orderReturn}', [AdminOrderReturnController::class, 'show'])->name('returns.show');
         Route::post('/returns/{orderReturn}/approve', [AdminOrderReturnController::class, 'approve'])->name('returns.approve');
         Route::post('/returns/{orderReturn}/reject', [AdminOrderReturnController::class, 'reject'])->name('returns.reject');
+
+        // 3c. SFA Linimasa & Perekam Perjalanan Sales
+        Route::get('/timeline', [AdminTimelineController::class, 'index'])->name('timeline.index');
 
         // 4. Data Toko, Teritori & Riwayat Pembelian Produk
         Route::get('/stores', [AdminStoreController::class, 'index'])->name('stores.index');

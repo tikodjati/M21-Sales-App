@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Store;
 use App\Models\Visit;
+use App\Services\SalesTimelineService;
 use App\Services\VisitScheduleService;
 use Illuminate\Http\Request;
 
@@ -76,6 +77,20 @@ class VisitController extends Controller
             'checkin_time' => now(),
         ]);
 
+        app(SalesTimelineService::class)->recordEvent(
+            user: $currentUser,
+            eventType: $isDeviation ? 'deviation_checkin' : 'checkin',
+            title: ($isDeviation ? 'Check-in Deviasi di ' : 'Check-in di ') . $store->store_name,
+            description: $isDeviation
+                ? 'Alasan: ' . $deviationReason . ' (jarak ' . round($distance, 0) . ' m)'
+                : 'Check-in valid dalam radius ' . round($distance, 0) . ' m dari koordinat toko.',
+            storeId: $store->id,
+            latitude: (float) $validated['checkin_latitude'],
+            longitude: (float) $validated['checkin_longitude'],
+            isDeviation: $isDeviation,
+            meta: ['visit_id' => $visit->id, 'distance_meters' => round($distance, 2)],
+        );
+
         return response()->json([
             'message' => $isDeviation
                 ? 'Check-in kunjungan deviasi berhasil diverifikasi.'
@@ -110,6 +125,18 @@ class VisitController extends Controller
         $visit->update([
             'status' => 'invalid',
         ]);
+
+        $store = $visit->store;
+        app(SalesTimelineService::class)->recordEvent(
+            user: $currentUser,
+            eventType: 'checkin_cancel',
+            title: 'Batal Check-in ' . ($store?->store_name ?? 'Toko'),
+            description: 'Sesi kunjungan dibatalkan sebelum ada pesanan aktif.',
+            storeId: $visit->store_id,
+            latitude: $visit->checkin_latitude !== null ? (float) $visit->checkin_latitude : null,
+            longitude: $visit->checkin_longitude !== null ? (float) $visit->checkin_longitude : null,
+            meta: ['visit_id' => $visit->id],
+        );
 
         return response()->json([
             'message' => 'Check-in kunjungan berhasil dibatalkan.',

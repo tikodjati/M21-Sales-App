@@ -20,6 +20,7 @@ import 'package:m21_sales_app/providers/auth_provider.dart';
 import 'package:m21_sales_app/providers/order_provider.dart';
 import 'package:m21_sales_app/providers/store_provider.dart';
 import 'package:m21_sales_app/providers/theme_provider.dart';
+import 'package:m21_sales_app/providers/timeline_provider.dart';
 import 'package:m21_sales_app/providers/visit_provider.dart';
 import 'package:m21_sales_app/ui/screens/auth/login_screen.dart';
 import 'package:m21_sales_app/ui/screens/home/admin_home_screen.dart';
@@ -32,6 +33,7 @@ import 'package:m21_sales_app/ui/screens/orders/return_list_screen.dart';
 import 'package:m21_sales_app/ui/screens/stores/add_store_screen.dart';
 import 'package:m21_sales_app/ui/screens/stores/map_location_picker_screen.dart';
 import 'package:m21_sales_app/ui/screens/stores/store_list_screen.dart';
+import 'package:m21_sales_app/ui/screens/timeline/sales_timeline_screen.dart';
 import 'package:m21_sales_app/ui/widgets/server_config_dialog.dart';
 
 class _OfflineTestTileProvider extends TileProvider {
@@ -66,6 +68,8 @@ class _MockApiAdapter implements HttpClientAdapter {
   static String? lastSubmittedPaymentMethod;
   static String? lastSubmittedNotes;
   static Map<String, dynamic>? lastSubmittedReturn;
+  Map<String, dynamic>? _activeShift;
+  final List<Map<String, dynamic>> _timelineEvents = [];
 
   static List<Map<String, dynamic>> _defaultReturns() => [
         {
@@ -434,6 +438,88 @@ class _MockApiAdapter implements HttpClientAdapter {
       );
     } else if (options.path.endsWith('/returns')) {
       body = {'data': _returns};
+    } else if (options.path.endsWith('/timeline/shift/start')) {
+      _activeShift = {
+        'id': 1,
+        'shift_date': '2026-12-30',
+        'status': 'active',
+        'started_at': '2026-12-30T01:00:00Z',
+        'started_time_label': '08:00',
+        'total_distance_km': 0.0,
+      };
+      _timelineEvents.add({
+        'id': _timelineEvents.length + 1,
+        'event_type': 'shift_start',
+        'type_label': 'Mulai Perjalanan',
+        'title': 'Mulai Perjalanan',
+        'description': 'Sesi perjalanan lapangan dimulai.',
+        'latitude': -7.792842,
+        'longitude': 110.365842,
+        'is_deviation': false,
+        'recorded_at': '2026-12-30T01:00:00Z',
+        'time_label': '08:00',
+      });
+      body = {
+        'message': 'Sesi perjalanan lapangan dimulai.',
+        'already_active': false,
+        'shift': _activeShift,
+      };
+    } else if (options.path.endsWith('/timeline/shift/end')) {
+      _activeShift = null;
+      _timelineEvents.add({
+        'id': _timelineEvents.length + 1,
+        'event_type': 'shift_end',
+        'type_label': 'Akhiri Perjalanan',
+        'title': 'Akhiri Perjalanan',
+        'description': 'Sesi perjalanan lapangan selesai.',
+        'is_deviation': false,
+        'recorded_at': '2026-12-30T09:00:00Z',
+        'time_label': '16:00',
+      });
+      body = {
+        'message': 'Sesi perjalanan hari ini berhasil diakhiri.',
+        'shift': {
+          'id': 1,
+          'shift_date': '2026-12-30',
+          'status': 'ended',
+          'total_distance_km': 2.35,
+        },
+      };
+    } else if (options.path.endsWith('/timeline/ping')) {
+      _timelineEvents.add({
+        'id': _timelineEvents.length + 1,
+        'event_type': 'location_ping',
+        'type_label': 'Titik Lokasi',
+        'title': 'Catat Posisi Manual',
+        'description': 'Posisi dicatat manual oleh sales.',
+        'latitude': -7.795000,
+        'longitude': 110.367000,
+        'is_deviation': false,
+        'recorded_at': '2026-12-30T02:00:00Z',
+        'time_label': '09:00',
+      });
+      body = {
+        'message': 'Titik lokasi berhasil dicatat ke linimasa.',
+        'recorded': true,
+      };
+    } else if (options.path.endsWith('/timeline')) {
+      body = {
+        'active_shift': _activeShift,
+        'data': {
+          'date': '2026-12-30',
+          'shift': _activeShift,
+          'summary': {
+            'event_count': _timelineEvents.length,
+            'visit_count': _timelineEvents.where((e) => e['event_type'] == 'checkin').length,
+            'deviation_count': 0,
+            'order_count': 0,
+            'order_value': 0,
+            'total_distance_km': _timelineEvents.length > 1 ? 2.35 : 0.0,
+            'shift_status': _activeShift != null ? 'active' : 'none',
+          },
+          'events': _timelineEvents,
+        },
+      };
     }
 
     return ResponseBody.fromString(
@@ -476,6 +562,13 @@ Widget _wrapWithProviders(
       ChangeNotifierProvider(create: (_) => StoreProvider(apiClient)),
       ChangeNotifierProvider(create: (_) => VisitProvider(apiClient, positionFetcher: positionFetcher)),
       ChangeNotifierProvider(create: (_) => OrderProvider(apiClient)),
+      ChangeNotifierProvider(
+        create: (_) => TimelineProvider(
+          apiClient,
+          enablePeriodicPing: false,
+          positionFetcher: () async => (latitude: -7.792842, longitude: 110.365842),
+        ),
+      ),
     ],
     child: Consumer<ThemeProvider>(
       builder: (context, tp, _) {
@@ -680,9 +773,15 @@ void main() {
       _wrapWithProviders(const OrderListScreen(), size: const Size(360, 780), textScale: 2.0),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('#M21-20261214-TEST1'));
+    final orderCardFinder = find.text('#M21-20261214-TEST1');
+    await tester.scrollUntilVisible(
+      orderCardFinder,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(orderCardFinder);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('#M21-20261214-TEST1'));
+    await tester.tap(orderCardFinder);
     await tester.pumpAndSettle();
     expect(find.text('Batalkan Pesanan'), findsOneWidget);
 
@@ -1466,6 +1565,12 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
 
+    final futureDue1 = DateTime.now().add(const Duration(days: 5));
+    final futureDue2 = DateTime.now().add(const Duration(days: 7));
+    final futureDue3 = DateTime.now().add(const Duration(days: 10));
+    String fmtDate(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
     final ordersFixture = [
       {
         'id': 20,
@@ -1484,7 +1589,7 @@ void main() {
           'payment_status': 'pending',
           'paid_amount': 500000,
           'remaining_amount': 540000,
-          'due_date': '2026-12-29',
+          'due_date': fmtDate(futureDue1),
           'is_overdue': false,
         },
         'items': [],
@@ -1506,7 +1611,7 @@ void main() {
           'payment_status': 'paid',
           'paid_amount': 300000,
           'remaining_amount': 0,
-          'due_date': '2026-12-30',
+          'due_date': fmtDate(futureDue2),
           'is_overdue': false,
         },
         'items': [],
@@ -1528,7 +1633,7 @@ void main() {
           'payment_status': 'pending',
           'paid_amount': 0,
           'remaining_amount': 140000,
-          'due_date': '2027-01-02',
+          'due_date': fmtDate(futureDue3),
           'is_overdue': false,
         },
         'items': [],
@@ -2420,5 +2525,61 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Catatan:'), findsOneWidget);
     expect(find.text('Toko tutup jam 14.00'), findsOneWidget);
+  });
+
+  testWidgets('SalesTimelineScreen manages shift lifecycle at 360px & 200% text scale', (tester) async {
+    const viewport = Size(360, 780);
+    tester.view.physicalSize = viewport;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        const SalesTimelineScreen(),
+        size: viewport,
+        textScale: 2.0,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Linimasa Perjalanan'), findsOneWidget);
+    expect(find.text('Belum Dimulai'), findsOneWidget);
+    final startBtn = find.text('Mulai Perjalanan');
+    await tester.scrollUntilVisible(
+      startBtn,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(startBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(startBtn);
+    await tester.pumpAndSettle();
+
+    // Scroll kembali ke atas agar kartu status Perjalanan Aktif terlihat
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 600));
+    await tester.pumpAndSettle();
+    expect(find.text('Perjalanan Aktif'), findsOneWidget);
+
+    final pingBtn = find.text('Catat Posisi');
+    await tester.scrollUntilVisible(
+      pingBtn,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(pingBtn);
+    await tester.pumpAndSettle();
+    expect(pingBtn, findsOneWidget);
+    expect(find.text('Akhiri Perjalanan'), findsOneWidget);
+
+    await tester.tap(pingBtn);
+    await tester.pumpAndSettle();
+
+    final pingFinder = find.text('Catat Posisi Manual');
+    await tester.scrollUntilVisible(
+      pingFinder,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(pingFinder, findsOneWidget);
   });
 }

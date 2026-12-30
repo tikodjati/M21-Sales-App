@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\OrderReturnController;
 use App\Http\Controllers\Api\ProductController;
+use App\Http\Controllers\Api\SalesTimelineController;
 use App\Http\Controllers\Api\StoreController;
 use App\Http\Controllers\Api\VisitController;
 use Illuminate\Support\Facades\Route;
@@ -54,4 +55,10 @@ Route::middleware(['auth:sanctum', 'throttle:api-general'])->group(function () {
     // Returns (Retur Kiriman & Retur Tagihan)
     Route::get('/returns', [OrderReturnController::class, 'index']);
     Route::post('/returns', [OrderReturnController::class, 'store']);
+
+    // SFA Linimasa & Perekam Perjalanan Sales
+    Route::get('/timeline', [SalesTimelineController::class, 'index']);
+    Route::post('/timeline/shift/start', [SalesTimelineController::class, 'startShift']);
+    Route::post('/timeline/shift/end', [SalesTimelineController::class, 'endShift']);
+    Route::post('/timeline/ping', [SalesTimelineController::class, 'ping']);
 });

@@ -8,9 +8,11 @@ import '../../../data/models/store_model.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/order_provider.dart';
 import '../../../providers/store_provider.dart';
+import '../../../providers/timeline_provider.dart';
 import '../../../providers/visit_provider.dart';
 import '../../widgets/app_ui_components.dart';
 import '../orders/create_order_screen.dart';
+import '../timeline/sales_timeline_screen.dart';
 import 'add_store_screen.dart';
 import 'deviation_picker_sheet.dart';
 import 'store_product_history_sheet.dart';
@@ -51,6 +53,12 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
       if (orderProvider.orders.isEmpty && !orderProvider.isLoading) {
         orderProvider.fetchOrders();
       }
+      try {
+        final timelineProvider = context.read<TimelineProvider>();
+        if (!timelineProvider.isLoading && timelineProvider.events.isEmpty) {
+          timelineProvider.fetchTimeline();
+        }
+      } catch (_) {}
     });
   }
 
@@ -191,6 +199,12 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
   void _openAddStore() {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const AddStoreScreen()),
+    );
+  }
+
+  void _openTimeline() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const SalesTimelineScreen()),
     );
   }
 
@@ -1092,9 +1106,72 @@ class _StoreListScreenState extends State<StoreListScreen> with SingleTickerProv
         children: [
           EditorialPageHeader(
             title: _greetingTitle(authProvider.currentUser?.name),
-            actions: const [
-              ThemeToggleButton(),
+            actions: [
+              IconButton(
+                tooltip: 'Linimasa Perjalanan',
+                onPressed: _openTimeline,
+                icon: Icon(
+                  Icons.route_rounded,
+                  color: AppColors.primary,
+                ),
+              ),
+              const ThemeToggleButton(),
             ],
+          ),
+          Builder(
+            builder: (ctx) {
+              TimelineProvider? timeline;
+              try {
+                timeline = ctx.watch<TimelineProvider>();
+              } catch (_) {
+                return const SizedBox.shrink();
+              }
+              if (!timeline.hasActiveShift) return const SizedBox.shrink();
+              final shift = timeline.activeShift!;
+              return ResponsiveConstrainedBody(
+                maxWidth: 1100,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Material(
+                  color: AppColors.successSurface,
+                  borderRadius: BorderRadius.circular(8),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: _openTimeline,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: AppColors.success,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Perjalanan aktif sejak ${shift.startedTimeLabel ?? '-'} WIB · ${timeline.summary.totalDistanceKm.toStringAsFixed(2)} km',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.success,
+                                fontFeatures: AppTheme.tabularFigures,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(Icons.chevron_right_rounded, size: 16, color: AppColors.success),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
           ResponsiveConstrainedBody(
             maxWidth: 1100,

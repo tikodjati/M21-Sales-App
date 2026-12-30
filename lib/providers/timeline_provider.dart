@@ -1,0 +1,361 @@
+import 'dart:async';
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
+import '../core/constants/api_endpoints.dart';
+import '../core/network/api_client.dart';
+import '../data/models/sales_timeline_model.dart';
+
+typedef PositionFetcher = Future<({double latitude, double longitude})?> Function();
+
+class TimelineProvider extends ChangeNotifier {
+  final ApiClient _apiClient;
+  final PositionFetcher? _customPositionFetcher;
+  final bool enablePeriodicPing;
+
+  static const Duration pingInterval = Duration(minutes: 3);
+
+  SalesShiftModel? _activeShift;
+  SalesShiftModel? _selectedShift;
+  SalesTimelineSummary _summary = const SalesTimelineSummary();
+  List<SalesTimelineEventModel> _events = [];
+  String _selectedDate = _formatDate(DateTime.now());
+  bool _isLoading = false;
+  bool _isSubmittingShift = false;
+  bool _isPinging = false;
+  String? _errorMessage;
+  String? _statusMessage;
+  Timer? _pingTimer;
+  double? _lastPingLat;
+  double? _lastPingLng;
+
+  TimelineProvider(
+    this._apiClient, {
+    PositionFetcher? positionFetcher,
+    this.enablePeriodicPing = true,
+  }) : _customPositionFetcher = positionFetcher;
+
+  SalesShiftModel? get activeShift => _activeShift;
+  SalesShiftModel? get selectedShift => _selectedShift;
+  SalesTimelineSummary get summary => _summary;
+  List<SalesTimelineEventModel> get events => _events;
+  String get selectedDate => _selectedDate;
+  bool get hasActiveShift => _activeShift?.isActive == true;
+  bool get isLoading => _isLoading;
+  bool get isSubmittingShift => _isSubmittingShift;
+  bool get isPinging => _isPinging;
+  String? get errorMessage => _errorMessage;
+  String? get statusMessage => _statusMessage;
+
+  static String _formatDate(DateTime date) {
+    final y = date.year.toString().padLeft(4, '0');
+    final m = date.month.toString().padLeft(2, '0');
+    final d = date.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  static String todayDateString() => _formatDate(DateTime.now());
+
+  static String yesterdayDateString() =>
+      _formatDate(DateTime.now().subtract(const Duration(days: 1)));
+
+  Future<({double latitude, double longitude})?> _fetchCurrentPosition() async {
+    if (_customPositionFetcher != null) {
+      return _customPositionFetcher();
+    }
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) return null;
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return null;
+      }
+
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 12),
+        ),
+      );
+      return (latitude: pos.latitude, longitude: pos.longitude);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> fetchTimeline({String? date}) async {
+    final targetDate = date ?? _selectedDate;
+    _selectedDate = targetDate;
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _apiClient.dio.get(
+        ApiEndpoints.timeline,
+        queryParameters: {'date': targetDate},
+      );
+      final rawBody = response.data;
+      final body = rawBody is Map<String, dynamic>
+          ? rawBody
+          : <String, dynamic>{};
+
+      final activeJson = body['active_shift'];
+      _activeShift = activeJson is Map<String, dynamic>
+          ? SalesShiftModel.fromJson(activeJson)
+          : null;
+
+      final data = body['data'];
+      if (data is Map<String, dynamic>) {
+        final shiftJson = data['shift'];
+        _selectedShift = shiftJson is Map<String, dynamic>
+            ? SalesShiftModel.fromJson(shiftJson)
+            : null;
+
+        final summaryJson = data['summary'];
+        _summary = summaryJson is Map<String, dynamic>
+            ? SalesTimelineSummary.fromJson(summaryJson)
+            : const SalesTimelineSummary();
+
+        final rawEvents = data['events'];
+        _events = rawEvents is List
+            ? rawEvents
+                .whereType<Map<String, dynamic>>()
+                .map(SalesTimelineEventModel.fromJson)
+                .toList()
+            : [];
+      } else {
+        _selectedShift = null;
+        _summary = const SalesTimelineSummary();
+        _events = [];
+      }
+
+      if (hasActiveShift) {
+        _startPeriodicTimer();
+      } else {
+        _stopPeriodicTimer();
+      }
+    } on DioException catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(
+        e,
+        fallback: 'Gagal memuat linimasa perjalanan.',
+      );
+    } catch (_) {
+      _errorMessage = 'Gagal memuat linimasa perjalanan.';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> startShift({String? notes}) async {
+    if (_isSubmittingShift) return false;
+    _isSubmittingShift = true;
+    _errorMessage = null;
+    _statusMessage = null;
+    notifyListeners();
+
+    try {
+      final coords = await _fetchCurrentPosition();
+      final response = await _apiClient.dio.post(
+        ApiEndpoints.timelineShiftStart,
+        data: {
+          if (coords != null) 'latitude': coords.latitude,
+          if (coords != null) 'longitude': coords.longitude,
+          if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        },
+      );
+      final rawBody = response.data;
+      final body = rawBody is Map<String, dynamic>
+          ? rawBody
+          : <String, dynamic>{};
+
+      if (body['shift'] is Map<String, dynamic>) {
+        _activeShift = SalesShiftModel.fromJson(body['shift'] as Map<String, dynamic>);
+      }
+      if (coords != null) {
+        _lastPingLat = coords.latitude;
+        _lastPingLng = coords.longitude;
+      }
+      _statusMessage = body['message']?.toString() ?? 'Perjalanan dimulai.';
+      _startPeriodicTimer();
+      await fetchTimeline(date: todayDateString());
+      return true;
+    } on DioException catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(
+        e,
+        fallback: 'Gagal memulai sesi perjalanan.',
+      );
+      notifyListeners();
+      return false;
+    } catch (_) {
+      _errorMessage = 'Gagal memulai sesi perjalanan.';
+      notifyListeners();
+      return false;
+    } finally {
+      _isSubmittingShift = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> endShift({String? notes}) async {
+    if (_isSubmittingShift) return false;
+    _isSubmittingShift = true;
+    _errorMessage = null;
+    _statusMessage = null;
+    notifyListeners();
+
+    try {
+      final coords = await _fetchCurrentPosition();
+      final response = await _apiClient.dio.post(
+        ApiEndpoints.timelineShiftEnd,
+        data: {
+          if (coords != null) 'latitude': coords.latitude,
+          if (coords != null) 'longitude': coords.longitude,
+          if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        },
+      );
+      final rawBody = response.data;
+      final body = rawBody is Map<String, dynamic>
+          ? rawBody
+          : <String, dynamic>{};
+
+      _activeShift = null;
+      _stopPeriodicTimer();
+      _statusMessage = body['message']?.toString() ?? 'Perjalanan selesai.';
+      await fetchTimeline(date: todayDateString());
+      return true;
+    } on DioException catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(
+        e,
+        fallback: 'Gagal mengakhiri sesi perjalanan.',
+      );
+      notifyListeners();
+      return false;
+    } catch (_) {
+      _errorMessage = 'Gagal mengakhiri sesi perjalanan.';
+      notifyListeners();
+      return false;
+    } finally {
+      _isSubmittingShift = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> sendLocationPing({bool force = false, String? notes}) async {
+    if (!hasActiveShift || _isPinging) return false;
+    _isPinging = true;
+    if (force) {
+      _errorMessage = null;
+      _statusMessage = null;
+      notifyListeners();
+    }
+
+    try {
+      final coords = await _fetchCurrentPosition();
+      if (coords == null) {
+        if (force) {
+          _errorMessage = 'GPS belum aktif atau izin lokasi belum diberikan.';
+        }
+        return false;
+      }
+
+      if (!force && _lastPingLat != null && _lastPingLng != null) {
+        final delta = Geolocator.distanceBetween(
+          _lastPingLat!,
+          _lastPingLng!,
+          coords.latitude,
+          coords.longitude,
+        );
+        if (delta < 30.0) {
+          return false;
+        }
+      }
+
+      final response = await _apiClient.dio.post(
+        ApiEndpoints.timelinePing,
+        data: {
+          'latitude': coords.latitude,
+          'longitude': coords.longitude,
+          'force': force,
+          if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        },
+      );
+      final rawBody = response.data;
+      final body = rawBody is Map<String, dynamic>
+          ? rawBody
+          : <String, dynamic>{};
+
+      if (body['recorded'] == true) {
+        _lastPingLat = coords.latitude;
+        _lastPingLng = coords.longitude;
+        if (force) {
+          _statusMessage = body['message']?.toString() ?? 'Posisi berhasil dicatat.';
+          await fetchTimeline(date: todayDateString());
+        }
+        return true;
+      }
+      return false;
+    } on DioException catch (e) {
+      if (force) {
+        _errorMessage = ApiClient.extractErrorMessage(
+          e,
+          fallback: 'Gagal mencatat posisi saat ini.',
+        );
+      }
+      return false;
+    } catch (_) {
+      if (force) {
+        _errorMessage = 'Gagal mencatat posisi saat ini.';
+      }
+      return false;
+    } finally {
+      _isPinging = false;
+      if (force) {
+        notifyListeners();
+      }
+    }
+  }
+
+  void _startPeriodicTimer() {
+    if (!enablePeriodicPing) return;
+    if (_pingTimer?.isActive == true) return;
+    _pingTimer = Timer.periodic(pingInterval, (_) {
+      if (hasActiveShift) {
+        sendLocationPing(force: false);
+      } else {
+        _stopPeriodicTimer();
+      }
+    });
+  }
+
+  void _stopPeriodicTimer() {
+    _pingTimer?.cancel();
+    _pingTimer = null;
+  }
+
+  void reset() {
+    _stopPeriodicTimer();
+    _activeShift = null;
+    _selectedShift = null;
+    _summary = const SalesTimelineSummary();
+    _events = [];
+    _selectedDate = todayDateString();
+    _errorMessage = null;
+    _statusMessage = null;
+    _lastPingLat = null;
+    _lastPingLng = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _stopPeriodicTimer();
+    super.dispose();
+  }
+}
