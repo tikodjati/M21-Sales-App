@@ -47,7 +47,14 @@ class ApiClient {
           return handler.next(options);
         },
         onError: (DioException error, handler) async {
+          final authHeader = error.requestOptions.headers['Authorization']?.toString() ?? '';
+          final hasBearerHeader = authHeader.trim().toLowerCase().startsWith('bearer ') &&
+              authHeader.trim().length > 7;
+
+          // Hanya cabut token & logout otomatis bila request yang ditolak 401
+          // benar-benar membawa Bearer token (mencegah logout palsu akibat Keystore sibuk).
           if (error.response?.statusCode == 401 &&
+              hasBearerHeader &&
               !_isAuthEndpoint(error.requestOptions.path)) {
             await TokenStorage.deleteToken();
             _onUnauthorized?.call(sessionExpiredMessage);

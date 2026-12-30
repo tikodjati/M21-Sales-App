@@ -1,11 +1,15 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants/api_endpoints.dart';
 import '../core/network/api_client.dart';
 import '../core/storage/token_storage.dart';
 import '../data/models/user_model.dart';
 
 class AuthProvider extends ChangeNotifier {
+  static const String _cachedUserKey = 'cached_user_profile';
+
   final ApiClient _apiClient;
   UserModel? _currentUser;
   bool _isInitializing = true;
@@ -34,8 +38,36 @@ class AuthProvider extends ChangeNotifier {
     _currentUser = null;
     _errorMessage = message;
     _sessionExpiredMessage = message;
+    _clearCachedUser();
     _onForcedLogout?.call();
     notifyListeners();
+  }
+
+  Future<void> _saveCachedUser(Map<String, dynamic> userMap) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_cachedUserKey, jsonEncode(userMap));
+    } catch (_) {}
+  }
+
+  Future<UserModel?> _readCachedUser() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_cachedUserKey);
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return UserModel.fromJson(Map<String, dynamic>.from(decoded));
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> _clearCachedUser() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_cachedUserKey);
+    } catch (_) {}
   }
 
   void clearSessionExpiredMessage() {
@@ -44,7 +76,9 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Inisialisasi token dari SharedPreferences dan ambil profil user
+  /// Inisialisasi token dari TokenStorage dan ambil profil user.
+  /// Saat koneksi lambat/timeout (bukan 401), profil tersimpan dipertahankan agar
+  /// aplikasi tidak memaksa login ulang setelah dihapus dari Recent Apps.
   Future<void> checkAuthStatus() async {
     _isInitializing = true;
     notifyListeners();
@@ -57,16 +91,30 @@ class AuthProvider extends ChangeNotifier {
         if (response.statusCode == 200) {
           final rawUser = response.data['user'] ?? response.data;
           if (rawUser is Map) {
-            _currentUser = UserModel.fromJson(Map<String, dynamic>.from(rawUser));
+            final map = Map<String, dynamic>.from(rawUser);
+            _currentUser = UserModel.fromJson(map);
+            await _saveCachedUser(map);
           }
-        } else {
-          await TokenStorage.deleteToken();
-          _currentUser = null;
         }
+      } else {
+        await _clearCachedUser();
+        _currentUser = null;
+      }
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        await TokenStorage.deleteToken();
+        await _clearCachedUser();
+        _currentUser = null;
+        _sessionExpiredMessage = ApiClient.sessionExpiredMessage;
+        _errorMessage = ApiClient.sessionExpiredMessage;
+      } else {
+        // Gangguan jaringan sementara saat membuka ulang app -> jangan hapus token
+        final cached = await _readCachedUser();
+        _currentUser = cached;
       }
     } catch (_) {
-      // Offline fallback atau token invalid
-      _currentUser = null;
+      final cached = await _readCachedUser();
+      _currentUser = cached;
     } finally {
       _isInitializing = false;
       notifyListeners();
@@ -95,7 +143,9 @@ class AuthProvider extends ChangeNotifier {
 
         await TokenStorage.writeToken(token);
 
-        _currentUser = UserModel.fromJson(Map<String, dynamic>.from(userData as Map));
+        final userMap = Map<String, dynamic>.from(userData as Map);
+        await _saveCachedUser(userMap);
+        _currentUser = UserModel.fromJson(userMap);
         _isLoading = false;
         notifyListeners();
         return true;
@@ -128,6 +178,7 @@ class AuthProvider extends ChangeNotifier {
     } catch (_) {}
 
     await TokenStorage.deleteToken();
+    await _clearCachedUser();
 
     _currentUser = null;
     _sessionExpiredMessage = null;

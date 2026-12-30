@@ -290,10 +290,21 @@ class _LoginScreenState extends State<LoginScreen> {
                       valueListenable: ApiEndpoints.hostNotifier,
                       builder: (context, host, _) {
                         return Center(
-                          child: TextButton.icon(
-                            icon: const Icon(Icons.wifi_tethering_rounded, size: 17),
-                            label: Text('Server: ${ApiEndpoints.connectionModeLabel} (Atur)'),
+                          child: TextButton(
                             onPressed: () => ServerConfigDialog.show(context),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.wifi_tethering_rounded, size: 17),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    'Server: ${ApiEndpoints.connectionModeLabel} (Atur)',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         );
                       },

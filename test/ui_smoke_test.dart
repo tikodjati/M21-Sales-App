@@ -2667,6 +2667,82 @@ void main() {
     await provider.ensureAutoShiftStarted();
     expect(provider.hasActiveShift, isFalse);
   });
+
+  test('checkAuthStatus keeps cached user on network error and ignores 401 without Bearer header', () async {
+    TokenStorage.clearMemoryCache();
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+
+    // 1. 401 saat tidak ada Bearer token (mis. Keystore read gagal sesaat) tidak boleh memicu auto-logout
+    final noBearerClient = ApiClient();
+    noBearerClient.dio.httpClientAdapter = _FakeStatusAdapter(401);
+    var forcedLogout = false;
+    final auth = AuthProvider(noBearerClient);
+    auth.setForcedLogoutCallback(() => forcedLogout = true);
+
+    DioException? err;
+    try {
+      await noBearerClient.dio.get(ApiEndpoints.stores);
+    } on DioException catch (e) {
+      err = e;
+    }
+    expect(err, isNotNull);
+    expect(forcedLogout, isFalse);
+
+    // 2. Saat login sukses lalu app dibuka ulang & jaringan timeout -> user tetap login dari cache
+    final loginClient = ApiClient();
+    loginClient.dio.httpClientAdapter = _UnauthTestAdapter();
+    final resumeAuth = AuthProvider(loginClient);
+    expect(await resumeAuth.login('andriana', 'andriana123'), isTrue);
+
+    final offlineClient = ApiClient();
+    offlineClient.dio.httpClientAdapter = _OfflineErrorAdapter();
+    final reopenedAuth = AuthProvider(offlineClient);
+    await reopenedAuth.checkAuthStatus();
+    expect(reopenedAuth.isAuthenticated, isTrue);
+    expect(reopenedAuth.currentUser?.username, 'andriana');
+    expect(await TokenStorage.readToken(), isNotNull);
+  });
+}
+
+class _FakeStatusAdapter implements HttpClientAdapter {
+  _FakeStatusAdapter(this.statusCode);
+  final int statusCode;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return ResponseBody.fromString(
+      jsonEncode({'message': 'Unauthenticated.'}),
+      statusCode,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _OfflineErrorAdapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    throw DioException.connectionTimeout(
+      requestOptions: options,
+      timeout: const Duration(seconds: 5),
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
 }
 
 class _UnauthTestAdapter implements HttpClientAdapter {

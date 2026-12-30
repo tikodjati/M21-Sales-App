@@ -97,15 +97,7 @@ class AppServiceProvider extends ServiceProvider
                     if ($needsStoreScheduleSeed) {
                         Artisan::call('db:seed', ['--class' => 'StoreScheduleSeeder', '--force' => true]);
                     }
-                    // Hapus sales/toko lama non-Excel & seluruh transaksi penjualan/retur percobaan sebelumnya
-                    $hasLegacySales = DB::table('users')
-                        ->where('role', 'sales')
-                        ->whereNotIn('username', \Database\Seeders\CleanupLegacyDataSeeder::KEEP_SALES_USERNAMES)
-                        ->exists();
-                    $hasLegacyStores = DB::table('stores')->whereNull('store_code')->exists();
-                    if ($hasLegacySales || $hasLegacyStores) {
-                        Artisan::call('db:seed', ['--class' => 'CleanupLegacyDataSeeder', '--force' => true]);
-                    }
+                    // CleanupLegacyDataSeeder dinonaktifkan agar akun/transaksi sales baru (seperti @tiko) tidak terhapus otomatis saat deploy.
                     @file_put_contents($marker, date('c'));
                 } catch (\Throwable $e) {
                     error_log('M21 Vercel DB bootstrap error: ' . $e->getMessage());
