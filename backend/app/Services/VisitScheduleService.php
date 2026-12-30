@@ -55,13 +55,22 @@ class VisitScheduleService
     }
 
     /**
-     * Siklus 2 mingguan: minggu ke-1, 3, 5 = "13"; minggu ke-2, 4 = "24".
+     * Jangkar siklus 2 mingguan kontinu (berpindah setiap Senin, tidak reset di akhir bulan):
+     * Pekan yang dimulai Senin 28 Desember 2026 = siklus "24".
+     * Sehingga: Rab 30 Des = RABU 24, Kam 31 Des = KAMIS 24, Jum 1 Jan = JUMAT 24,
+     * Sab 2 Jan = SABTU 24, dan Sen 4 Jan 2027 = SENIN 13.
      */
+    public const CYCLE_24_ANCHOR_MONDAY = '2026-12-28';
+
     public function cycleForDate(?Carbon $reference = null): string
     {
         $local = $this->nowJakarta($reference);
-        $week = $this->weekOfMonth($local);
-        return ($week % 2 === 1) ? '13' : '24';
+        $weekStart = $local->copy()->startOfWeek(Carbon::MONDAY)->startOfDay();
+        $anchor = Carbon::createFromFormat('Y-m-d', self::CYCLE_24_ANCHOR_MONDAY, self::TIMEZONE)->startOfDay();
+        $diffDays = (int) round($anchor->diffInDays($weekStart, false));
+        $weeksSinceAnchor = (int) floor($diffDays / 7);
+
+        return (abs($weeksSinceAnchor) % 2 === 0) ? '24' : '13';
     }
 
     public function todayScheduleCode(?Carbon $reference = null): ?string
@@ -115,7 +124,7 @@ class VisitScheduleService
         $local = $this->nowJakarta($reference);
         $isoDay = (int) $local->dayOfWeekIso;
         $week = $this->weekOfMonth($local);
-        $cycle = ($week % 2 === 1) ? '13' : '24';
+        $cycle = $this->cycleForDate($local);
         $dayName = self::DAY_NAMES[$isoDay];
         $code = $isoDay === 7 ? null : "{$dayName} {$cycle}";
 

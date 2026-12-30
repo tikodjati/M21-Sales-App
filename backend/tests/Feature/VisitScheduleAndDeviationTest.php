@@ -20,21 +20,36 @@ class VisitScheduleAndDeviationTest extends TestCase
     {
         $svc = new VisitScheduleService();
 
-        // 29 Des 2026 = Selasa minggu ke-5 -> siklus 13
-        $selasa13 = Carbon::create(2026, 12, 29, 10, 0, 0, 'Asia/Jakarta');
-        $this->assertSame('SELASA 13', $svc->todayScheduleCode($selasa13));
-        $this->assertTrue($svc->isScheduledToday('SELASA 13', $selasa13));
-        $this->assertFalse($svc->isScheduledToday('SELASA 24', $selasa13));
+        // Siklus 2 mingguan kontinu (jangkar Senin 28 Des 2026 = siklus 24):
+        // Rab 30 Des - Sab 2 Jan 2027 = siklus 24, lalu Sen 4 Jan 2027 = siklus 13.
+        $rabu24 = Carbon::create(2026, 12, 30, 10, 0, 0, 'Asia/Jakarta');
+        $kamis24 = Carbon::create(2026, 12, 31, 10, 0, 0, 'Asia/Jakarta');
+        $jumat24 = Carbon::create(2027, 1, 1, 10, 0, 0, 'Asia/Jakarta');
+        $sabtu24 = Carbon::create(2027, 1, 2, 10, 0, 0, 'Asia/Jakarta');
+        $minggu = Carbon::create(2027, 1, 3, 10, 0, 0, 'Asia/Jakarta');
+        $senin13 = Carbon::create(2027, 1, 4, 10, 0, 0, 'Asia/Jakarta');
+        $senin24Next = Carbon::create(2027, 1, 11, 10, 0, 0, 'Asia/Jakarta');
+        $selasa13Prev = Carbon::create(2026, 12, 22, 10, 0, 0, 'Asia/Jakarta');
 
-        // 8 Des 2026 = Selasa minggu ke-2 -> siklus 24
-        $selasa24 = Carbon::create(2026, 12, 8, 10, 0, 0, 'Asia/Jakarta');
-        $this->assertSame('SELASA 24', $svc->todayScheduleCode($selasa24));
-        $this->assertTrue($svc->isScheduledToday('selasa 24 ', $selasa24));
+        $this->assertSame('RABU 24', $svc->todayScheduleCode($rabu24));
+        $this->assertTrue($svc->isScheduledToday('RABU 24', $rabu24));
+        $this->assertFalse($svc->isScheduledToday('RABU 13', $rabu24));
 
-        // 27 Des 2026 = Minggu -> libur (null)
-        $minggu = Carbon::create(2026, 12, 27, 10, 0, 0, 'Asia/Jakarta');
+        $this->assertSame('KAMIS 24', $svc->todayScheduleCode($kamis24));
+        $this->assertSame('JUMAT 24', $svc->todayScheduleCode($jumat24));
+        $this->assertSame('SABTU 24', $svc->todayScheduleCode($sabtu24));
         $this->assertNull($svc->todayScheduleCode($minggu));
-        $this->assertFalse($svc->isScheduledToday('SELASA 13', $minggu));
+        $this->assertFalse($svc->isScheduledToday('SABTU 24', $minggu));
+
+        $this->assertSame('SENIN 13', $svc->todayScheduleCode($senin13));
+        $this->assertSame('SENIN 24', $svc->todayScheduleCode($senin24Next));
+        $this->assertSame('SELASA 13', $svc->todayScheduleCode($selasa13Prev));
+        $this->assertTrue($svc->isScheduledToday('selasa 13 ', $selasa13Prev));
+
+        // Meta() harus konsisten dengan cycleForDate()
+        $meta = $svc->meta($rabu24);
+        $this->assertSame('24', $meta['cycle']);
+        $this->assertSame('RABU 24', $meta['schedule_code']);
 
         // Normalisasi nilai kosong / 0 / NON AKTIF
         $this->assertNull($svc->normalizeSchedule('0'));
