@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
@@ -14,6 +15,8 @@ class TimelineProvider extends ChangeNotifier {
   final bool enablePeriodicPing;
 
   static const Duration pingInterval = Duration(minutes: 3);
+  static const Duration minAutoPingThrottle = Duration(seconds: 15);
+  static const double minMoveDistanceMeters = 30.0;
   static const int workStartMinutes = 8 * 60 + 30; // 08:30 WIB
   static const int workEndMinutes = 18 * 60;       // 18:00 WIB
   static const String workHoursLabel = '08:30 - 18:00 WIB';
@@ -37,6 +40,8 @@ class TimelineProvider extends ChangeNotifier {
   String? _errorMessage;
   String? _statusMessage;
   Timer? _pingTimer;
+  StreamSubscription<Position>? _positionSub;
+  DateTime? _lastAutoPingAt;
   double? _lastPingLat;
   double? _lastPingLng;
 
@@ -263,7 +268,12 @@ class TimelineProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> sendLocationPing({bool force = false, String? notes}) async {
+  Future<bool> sendLocationPing({
+    bool force = false,
+    String? notes,
+    double? latitudeOverride,
+    double? longitudeOverride,
+  }) async {
     if (!hasActiveShift || _isPinging) return false;
     _isPinging = true;
     if (force) {
@@ -273,7 +283,10 @@ class TimelineProvider extends ChangeNotifier {
     }
 
     try {
-      final coords = await _fetchCurrentPosition();
+      final ({double latitude, double longitude})? coords =
+          (latitudeOverride != null && longitudeOverride != null)
+              ? (latitude: latitudeOverride, longitude: longitudeOverride)
+              : await _fetchCurrentPosition();
       if (coords == null) {
         _gpsUnavailableWarning = true;
         if (force) {
@@ -290,7 +303,7 @@ class TimelineProvider extends ChangeNotifier {
           coords.latitude,
           coords.longitude,
         );
-        if (delta < 30.0) {
+        if (delta < minMoveDistanceMeters) {
           return false;
         }
       }
@@ -312,6 +325,7 @@ class TimelineProvider extends ChangeNotifier {
       if (body['recorded'] == true) {
         _lastPingLat = coords.latitude;
         _lastPingLng = coords.longitude;
+        _lastAutoPingAt = DateTime.now();
         if (force) {
           _statusMessage = body['message']?.toString() ?? 'Posisi berhasil dicatat.';
           await fetchTimeline(date: todayDateString());
@@ -342,19 +356,98 @@ class TimelineProvider extends ChangeNotifier {
 
   void _startPeriodicTimer() {
     if (!enablePeriodicPing) return;
+    _startRealtimePositionStream();
     if (_pingTimer?.isActive == true) return;
     _pingTimer = Timer.periodic(pingInterval, (_) {
-      if (hasActiveShift) {
-        sendLocationPing(force: false);
-      } else {
+      if (!hasActiveShift || !isWithinWorkHoursWib()) {
         _stopPeriodicTimer();
+        return;
       }
+      sendLocationPing(force: false);
     });
+  }
+
+  /// Mengaktifkan aliran GPS real-time berbasis pergerakan (>= 30 meter) menggunakan
+  /// Android Foreground Location Service agar perjalanan tetap terekam saat sales
+  /// berkendara, membuka WhatsApp, atau layar HP terkunci.
+  Future<void> _startRealtimePositionStream() async {
+    if (_positionSub != null || kIsWeb || !Platform.isAndroid) return;
+    if (_customPositionFetcher != null) return;
+
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        _gpsUnavailableWarning = true;
+        notifyListeners();
+        return;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        _gpsUnavailableWarning = true;
+        notifyListeners();
+        return;
+      }
+
+      final settings = AndroidSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 30,
+        intervalDuration: const Duration(seconds: 20),
+        foregroundNotificationConfig: const ForegroundNotificationConfig(
+          notificationTitle: 'M21 Sales · Pelacakan Perjalanan Aktif',
+          notificationText:
+              'Linimasa perjalanan direkam pada jam kerja 08:30 - 18:00 WIB.',
+          notificationChannelName: 'Pelacakan Perjalanan Sales',
+          enableWakeLock: true,
+          setOngoing: true,
+        ),
+      );
+
+      _positionSub = Geolocator.getPositionStream(locationSettings: settings).listen(
+        (Position pos) {
+          if (!hasActiveShift) {
+            _stopPeriodicTimer();
+            return;
+          }
+          if (kReleaseMode && pos.isMocked) {
+            return;
+          }
+          if (!isWithinWorkHoursWib()) {
+            _stopPeriodicTimer();
+            return;
+          }
+          final now = DateTime.now();
+          if (_lastAutoPingAt != null &&
+              now.difference(_lastAutoPingAt!) < minAutoPingThrottle) {
+            return;
+          }
+          _gpsUnavailableWarning = false;
+          sendLocationPing(
+            force: false,
+            latitudeOverride: pos.latitude,
+            longitudeOverride: pos.longitude,
+          );
+        },
+        onError: (_) {
+          _positionSub?.cancel();
+          _positionSub = null;
+        },
+        cancelOnError: false,
+      );
+    } catch (_) {
+      _positionSub = null;
+    }
   }
 
   void _stopPeriodicTimer() {
     _pingTimer?.cancel();
     _pingTimer = null;
+    _positionSub?.cancel();
+    _positionSub = null;
   }
 
   /// Memulai sesi perjalanan secara otomatis & transparan saat sales login/membuka aplikasi
@@ -417,6 +510,7 @@ class TimelineProvider extends ChangeNotifier {
     _autoStartAttempted = false;
     _errorMessage = null;
     _statusMessage = null;
+    _lastAutoPingAt = null;
     _lastPingLat = null;
     _lastPingLng = null;
     notifyListeners();

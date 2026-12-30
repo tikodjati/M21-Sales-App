@@ -262,13 +262,21 @@ class SalesTimelineTest extends TestCase
             longitude: 110.365842,
         );
 
-        // Ringkasan Tim
+        // Ringkasan Tim hari ini menampilkan toggle Live (30 dtk)
         $this->actingAs($this->admin)
             ->get('/admin/timeline')
             ->assertOk()
             ->assertSee('Linimasa Perjalanan Sales')
             ->assertSee('Andriana Test')
-            ->assertSee('Sedang Perjalanan');
+            ->assertSee('Sedang Perjalanan')
+            ->assertSee('Live (30 dtk)');
+
+        // Tanggal lampau tidak menampilkan toggle Live
+        $yesterday = Carbon::now(VisitScheduleService::TIMEZONE)->subDay()->toDateString();
+        $this->actingAs($this->admin)
+            ->get('/admin/timeline?date=' . $yesterday)
+            ->assertOk()
+            ->assertDontSee('Live (30 dtk)');
 
         // Detail Rute Sales tertentu (harus memuat Leaflet self-hosted tanpa CDN unpkg)
         $this->actingAs($this->admin)

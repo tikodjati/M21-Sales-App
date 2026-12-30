@@ -223,6 +223,13 @@
     <a href="{{ route('admin.timeline.index', ['date' => $yesterdayDate, 'sales_id' => $selectedSalesId]) }}"
        class="btn btn-sm {{ $selectedDate === $yesterdayDate ? 'btn-primary' : 'btn-outline' }}">Kemarin</a>
     <button type="submit" class="btn btn-outline btn-sm">Terapkan</button>
+    @if ($selectedDate === $todayDate)
+      <label style="display:inline-flex; align-items:center; gap:6px; margin-left:auto; font-size:12px; font-weight:600; color:var(--text-body); cursor:pointer;">
+        <input id="liveAutoRefresh" type="checkbox" checked style="accent-color:var(--accent-default);">
+        <span>Live (30 dtk)</span>
+        <span id="liveLastUpdated" class="text-muted tabular" style="font-weight:400;"></span>
+      </label>
+    @endif
   </form>
 
   @if ($selectedSales && $timeline)
@@ -497,6 +504,47 @@
     </section>
   @endif
 @endsection
+
+@if ($selectedDate === $todayDate)
+  @push('scripts')
+    <script>
+      (function () {
+        const toggle = document.getElementById('liveAutoRefresh');
+        const label = document.getElementById('liveLastUpdated');
+        if (!toggle) return;
+
+        const nowLabel = new Intl.DateTimeFormat('id-ID', {
+          timeZone: 'Asia/Jakarta',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false,
+        }).format(new Date()).replace(/\./g, ':');
+        if (label) {
+          label.textContent = 'Diperbarui ' + nowLabel + ' WIB';
+        }
+
+        const STORAGE_KEY = 'm21_timeline_live';
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved === 'off') toggle.checked = false;
+        } catch (_) {}
+
+        toggle.addEventListener('change', () => {
+          try {
+            localStorage.setItem(STORAGE_KEY, toggle.checked ? 'on' : 'off');
+          } catch (_) {}
+        });
+
+        setInterval(() => {
+          if (toggle.checked && !document.hidden) {
+            window.location.reload();
+          }
+        }, 30000);
+      })();
+    </script>
+  @endpush
+@endif
 
 @if ($selectedSales && $timeline && count($timeline['route_points']) > 0)
   @push('scripts')
