@@ -314,4 +314,37 @@ class SalesTimelineTest extends TestCase
             ->assertSee('Belum ada GPS')
             ->assertSee('1 deviasi');
     }
+
+    public function test_work_hours_window_and_1800_auto_close(): void
+    {
+        $service = app(SalesTimelineService::class);
+
+        $beforeStart = Carbon::create(2026, 12, 30, 8, 29, 0, VisitScheduleService::TIMEZONE);
+        $atStart = Carbon::create(2026, 12, 30, 8, 30, 0, VisitScheduleService::TIMEZONE);
+        $beforeEnd = Carbon::create(2026, 12, 30, 17, 59, 0, VisitScheduleService::TIMEZONE);
+        $atEnd = Carbon::create(2026, 12, 30, 18, 0, 0, VisitScheduleService::TIMEZONE);
+
+        $this->assertFalse($service->isWithinWorkHours($beforeStart));
+        $this->assertTrue($service->isWithinWorkHours($atStart));
+        $this->assertTrue($service->isWithinWorkHours($beforeEnd));
+        $this->assertFalse($service->isWithinWorkHours($atEnd));
+
+        // Shift kemarin yang masih active ditutup otomatis pada pukul 18:00 WIB hari tersebut
+        $yesterdayWib = Carbon::now(VisitScheduleService::TIMEZONE)->subDay()->toDateString();
+        $staleShift = SalesShift::create([
+            'user_id' => $this->salesA->id,
+            'shift_date' => $yesterdayWib,
+            'status' => 'active',
+            'started_at' => Carbon::createFromFormat('Y-m-d', $yesterdayWib, VisitScheduleService::TIMEZONE)->setTime(8, 35, 0)->utc(),
+            'total_distance_km' => 0,
+        ]);
+
+        $this->assertNull($service->activeShiftForUser($this->salesA));
+        $fresh = $staleShift->fresh();
+        $this->assertSame('auto_closed', $fresh->status);
+        $this->assertSame(
+            '18:00',
+            $fresh->ended_at->copy()->timezone(VisitScheduleService::TIMEZONE)->format('H:i')
+        );
+    }
 }

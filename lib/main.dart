@@ -43,12 +43,13 @@ class M21SalesApp extends StatefulWidget {
   State<M21SalesApp> createState() => _M21SalesAppState();
 }
 
-class _M21SalesAppState extends State<M21SalesApp> {
+class _M21SalesAppState extends State<M21SalesApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final authProvider = context.read<AuthProvider>();
@@ -62,6 +63,24 @@ class _M21SalesAppState extends State<M21SalesApp> {
       });
       authProvider.checkAuthStatus();
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Saat sales pindah ke aplikasi lain (mis. WhatsApp) dan kembali lagi,
+    // sesi & linimasa tetap berjalan tanpa auto-logout.
+    if (state == AppLifecycleState.resumed && mounted) {
+      final auth = context.read<AuthProvider>();
+      if (auth.isAuthenticated && auth.currentUser?.isAdmin != true) {
+        context.read<TimelineProvider>().onAppResumed();
+      }
+    }
   }
 
   @override

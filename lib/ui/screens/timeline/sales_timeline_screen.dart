@@ -200,8 +200,8 @@ class _SalesTimelineScreenState extends State<SalesTimelineScreen> {
           const SizedBox(height: 6),
           Text(
             isActive
-                ? 'Posisi GPS dicatat otomatis tiap 3 menit saat aplikasi terbuka (berpindah minimal 30 meter). Pencatatan berhenti saat Logout atau Akhiri Perjalanan.'
-                : 'Sesi perjalanan dimulai otomatis saat Anda membuka aplikasi di jam kerja. Anda juga dapat memulainya kembali secara manual di sini.',
+                ? 'Jam kerja 08:30 - 18:00 WIB. Sesi & linimasa tetap aktif walau Anda pindah ke aplikasi lain (mis. WhatsApp), dan posisi dicatat otomatis tiap 3 menit saat aplikasi dibuka. Berhenti saat Logout, Akhiri Perjalanan, atau pukul 18:00 WIB.'
+                : 'Sesi perjalanan dimulai otomatis pada jam kerja 08:30 - 18:00 WIB saat Anda membuka aplikasi. Anda juga dapat memulainya kembali secara manual di sini.',
             style: TextStyle(
               fontSize: 12.5,
               color: AppColors.textSecondary,

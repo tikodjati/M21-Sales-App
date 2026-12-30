@@ -190,7 +190,7 @@
     $shiftStatusMeta = [
       'active' => ['label' => 'Sedang Perjalanan', 'color' => '#16A34A', 'text' => 'var(--status-success-text)'],
       'ended' => ['label' => 'Selesai', 'color' => '#2563EB', 'text' => 'var(--accent-default)'],
-      'auto_closed' => ['label' => 'Ditutup Otomatis', 'color' => '#D97706', 'text' => 'var(--status-warning-text)'],
+      'auto_closed' => ['label' => 'Ditutup 18:00', 'color' => '#D97706', 'text' => 'var(--status-warning-text)'],
       'none' => ['label' => 'Belum Mulai', 'color' => '#94A3B8', 'text' => 'var(--text-muted)'],
     ];
   @endphp
@@ -198,7 +198,7 @@
   <div class="page-header">
     <div>
       <h1 class="page-title">Linimasa Perjalanan Sales</h1>
-      <p class="page-subtitle">Pantau rute kunjungan, posisi terakhir, deviasi, dan aktivitas lapangan secara kronologis ({{ $selectedDateLabel }}).</p>
+      <p class="page-subtitle">Pantau rute kunjungan, posisi terakhir, deviasi, dan aktivitas lapangan secara kronologis ({{ $selectedDateLabel }} &middot; jam kerja 08:30–18:00 WIB).</p>
     </div>
     @if ($selectedSales)
       <a href="{{ route('admin.timeline.index', ['date' => $selectedDate]) }}" class="btn btn-outline">Kembali ke Ringkasan Tim</a>

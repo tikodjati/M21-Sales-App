@@ -14,6 +14,15 @@ class TimelineProvider extends ChangeNotifier {
   final bool enablePeriodicPing;
 
   static const Duration pingInterval = Duration(minutes: 3);
+  static const int workStartMinutes = 8 * 60 + 30; // 08:30 WIB
+  static const int workEndMinutes = 18 * 60;       // 18:00 WIB
+  static const String workHoursLabel = '08:30 - 18:00 WIB';
+
+  static bool isWithinWorkHoursWib([DateTime? reference]) {
+    final wib = (reference ?? DateTime.now()).toUtc().add(const Duration(hours: 7));
+    final minutes = (wib.hour * 60) + wib.minute;
+    return minutes >= workStartMinutes && minutes < workEndMinutes;
+  }
 
   SalesShiftModel? _activeShift;
   SalesShiftModel? _selectedShift;
@@ -348,9 +357,10 @@ class TimelineProvider extends ChangeNotifier {
     _pingTimer = null;
   }
 
-  /// Memulai sesi perjalanan secara otomatis & transparan saat sales login/membuka aplikasi.
-  /// Tidak memaksa restart jika sales sudah sengaja menekan "Akhiri Perjalanan" hari ini.
-  Future<void> ensureAutoShiftStarted() async {
+  /// Memulai sesi perjalanan secara otomatis & transparan saat sales login/membuka aplikasi
+  /// pada jam kerja (08:30 - 18:00 WIB). Tidak memaksa restart jika sales sudah menekan
+  /// "Akhiri Perjalanan" atau shift sudah ditutup otomatis.
+  Future<void> ensureAutoShiftStarted({DateTime? referenceTime}) async {
     if (_autoStartAttempted || _isSubmittingShift) return;
     _autoStartAttempted = true;
 
@@ -366,7 +376,23 @@ class TimelineProvider extends ChangeNotifier {
       return;
     }
 
+    if (!isWithinWorkHoursWib(referenceTime)) {
+      return;
+    }
+
     await startShift(notes: 'Sesi perjalanan dimulai otomatis saat login.');
+  }
+
+  /// Dipanggil saat pengguna kembali ke aplikasi (mis. dari WhatsApp / aplikasi lain).
+  /// Tidak pernah logout dan tidak menutup sesi; langsung menyinkronkan linimasa & lokasi terbaru.
+  Future<void> onAppResumed() async {
+    await fetchTimeline(date: todayDateString());
+    if (hasActiveShift) {
+      _startPeriodicTimer();
+      await sendLocationPing(force: false);
+    } else if (_summary.shiftStatus == 'none' && isWithinWorkHoursWib()) {
+      await startShift(notes: 'Sesi perjalanan dimulai otomatis saat kembali ke aplikasi.');
+    }
   }
 
   /// Mengakhiri sesi perjalanan secara otomatis saat sales logout (maks 4 detik agar logout tidak macet).

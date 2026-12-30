@@ -234,7 +234,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  'Sesi perjalanan & lokasi dicatat otomatis saat aplikasi dibuka selama jam kerja, dan berhenti saat Logout atau Akhiri Perjalanan.',
+                                  'Sesi perjalanan & lokasi dicatat otomatis pada jam kerja 08:30 - 18:00 WIB (tetap aktif walau berpindah aplikasi), dan berhenti saat Logout atau Akhiri Perjalanan.',
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     color: AppColors.textMuted,

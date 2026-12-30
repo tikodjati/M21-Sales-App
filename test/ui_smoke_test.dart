@@ -2642,12 +2642,17 @@ void main() {
     expect(find.text(ApiClient.sessionExpiredMessage), findsOneWidget);
     expect(find.text('Unauthenticated.'), findsNothing);
     expect(
-      find.textContaining('dicatat otomatis saat aplikasi dibuka'),
+      find.textContaining('08:30 - 18:00 WIB'),
       findsOneWidget,
     );
   });
 
-  test('TimelineProvider.ensureAutoShiftStarted starts once when none and respects ended shift', () async {
+  test('TimelineProvider.ensureAutoShiftStarted respects 08:30-18:00 WIB and ended shift', () async {
+    expect(TimelineProvider.isWithinWorkHoursWib(DateTime.utc(2026, 12, 30, 1, 29)), isFalse); // 08:29 WIB
+    expect(TimelineProvider.isWithinWorkHoursWib(DateTime.utc(2026, 12, 30, 1, 30)), isTrue);  // 08:30 WIB
+    expect(TimelineProvider.isWithinWorkHoursWib(DateTime.utc(2026, 12, 30, 10, 59)), isTrue); // 17:59 WIB
+    expect(TimelineProvider.isWithinWorkHoursWib(DateTime.utc(2026, 12, 30, 11, 0)), isFalse); // 18:00 WIB
+
     final apiClient = ApiClient();
     apiClient.dio.httpClientAdapter = _MockApiAdapter();
     final provider = TimelineProvider(
@@ -2656,7 +2661,13 @@ void main() {
       positionFetcher: () async => null, // simulasi GPS mati
     );
 
-    await provider.ensureAutoShiftStarted();
+    // Di luar jam kerja (19:00 WIB = 12:00 UTC) tidak auto-start
+    await provider.ensureAutoShiftStarted(referenceTime: DateTime.utc(2026, 12, 30, 12, 0));
+    expect(provider.hasActiveShift, isFalse);
+
+    // Reset dan coba saat jam kerja (09:00 WIB = 02:00 UTC) -> auto-start aktif
+    provider.reset();
+    await provider.ensureAutoShiftStarted(referenceTime: DateTime.utc(2026, 12, 30, 2, 0));
     expect(provider.hasActiveShift, isTrue);
     expect(provider.gpsUnavailableWarning, isTrue);
 
@@ -2664,7 +2675,7 @@ void main() {
     expect(provider.hasActiveShift, isFalse);
 
     // Panggilan kedua dalam sesi yang sama tidak memaksa start ulang
-    await provider.ensureAutoShiftStarted();
+    await provider.ensureAutoShiftStarted(referenceTime: DateTime.utc(2026, 12, 30, 3, 0));
     expect(provider.hasActiveShift, isFalse);
   });
 

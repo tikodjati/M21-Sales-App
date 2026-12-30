@@ -11,10 +11,26 @@ use Illuminate\Support\Collection;
 class SalesTimelineService
 {
     public const MIN_PING_DISTANCE_METERS = 30.0;
+    public const WORK_START_HOUR = 8;
+    public const WORK_START_MINUTE = 30;
+    public const WORK_END_HOUR = 18;
+    public const WORK_END_MINUTE = 0;
+    public const WORK_HOURS_LABEL = '08:30 - 18:00 WIB';
 
     public function todayJakarta(): string
     {
         return Carbon::now(VisitScheduleService::TIMEZONE)->toDateString();
+    }
+
+    public function isWithinWorkHours(?Carbon $reference = null): bool
+    {
+        $nowWib = $reference
+            ? $reference->copy()->timezone(VisitScheduleService::TIMEZONE)
+            : Carbon::now(VisitScheduleService::TIMEZONE);
+        $minutes = ($nowWib->hour * 60) + $nowWib->minute;
+        $start = (self::WORK_START_HOUR * 60) + self::WORK_START_MINUTE; // 510 (08:30)
+        $end = (self::WORK_END_HOUR * 60) + self::WORK_END_MINUTE;       // 1080 (18:00)
+        return $minutes >= $start && $minutes < $end;
     }
 
     public function parseDateJakarta(?string $rawDate): string
@@ -31,11 +47,13 @@ class SalesTimelineService
     }
 
     /**
-     * Mengambil shift aktif hari ini (WIB). Shift lama dari hari sebelumnya otomatis ditutup.
+     * Mengambil shift aktif hari ini (WIB).
+     * Shift lama dari hari sebelumnya, atau shift jam kerja yang sudah melewati 18:00 WIB, otomatis ditutup.
      */
     public function activeShiftForUser(User $user): ?SalesShift
     {
-        $today = $this->todayJakarta();
+        $nowWib = Carbon::now(VisitScheduleService::TIMEZONE);
+        $today = $nowWib->toDateString();
 
         $staleShifts = SalesShift::where('user_id', $user->id)
             ->where('status', 'active')
@@ -46,11 +64,29 @@ class SalesTimelineService
             $this->autoCloseShift($stale);
         }
 
-        return SalesShift::where('user_id', $user->id)
+        $todayShift = SalesShift::where('user_id', $user->id)
             ->whereDate('shift_date', $today)
             ->where('status', 'active')
             ->latest('started_at')
             ->first();
+
+        if ($todayShift) {
+            $cutoffUtc = Carbon::createFromFormat('Y-m-d', $today, VisitScheduleService::TIMEZONE)
+                ->setTime(self::WORK_END_HOUR, self::WORK_END_MINUTE, 0)
+                ->utc();
+
+            // Jika dimulai pada jam kerja (< 18:00 WIB) dan sekarang sudah >= 18:00 WIB, tutup otomatis di 18:00
+            if (
+                $todayShift->started_at
+                && $todayShift->started_at->lt($cutoffUtc)
+                && $nowWib->copy()->utc()->greaterThanOrEqualTo($cutoffUtc)
+            ) {
+                $this->autoCloseShift($todayShift);
+                return null;
+            }
+        }
+
+        return $todayShift;
     }
 
     /**
@@ -390,6 +426,8 @@ class SalesTimelineService
                 'shift_status' => $shift?->status ?? 'none',
                 'last_seen_at' => $lastEvent?->recorded_at?->toISOString(),
                 'last_seen_label' => $lastEvent?->recorded_at?->copy()->timezone(VisitScheduleService::TIMEZONE)->format('H:i'),
+                'work_hours_label' => self::WORK_HOURS_LABEL,
+                'is_within_work_hours' => $this->isWithinWorkHours(),
                 'anomalies' => $this->computeAnomalies($events, $shift, $date),
             ],
             'events' => $formattedEvents,
@@ -593,13 +631,12 @@ class SalesTimelineService
             }
         }
 
-        // Jika shift masih aktif hari ini pada jam kerja (08:00 - 17:00 WIB), hitung jeda sejak aktivitas terakhir
+        // Jika shift masih aktif hari ini pada jam kerja (08:30 - 18:00 WIB), hitung jeda sejak aktivitas terakhir
         $nowWib = Carbon::now(VisitScheduleService::TIMEZONE);
         if (
             $shift?->status === 'active'
             && $dateJakarta === $nowWib->toDateString()
-            && $nowWib->hour >= 8
-            && $nowWib->hour < 17
+            && $this->isWithinWorkHours($nowWib)
         ) {
             $lastRef = $orderedTimes->last() ?? $shift->started_at;
             if ($lastRef instanceof Carbon) {
@@ -638,7 +675,7 @@ class SalesTimelineService
             'Y-m-d',
             $shift->shift_date->toDateString(),
             VisitScheduleService::TIMEZONE
-        )->endOfDay()->utc();
+        )->setTime(self::WORK_END_HOUR, self::WORK_END_MINUTE, 0)->utc();
 
         $shift->update([
             'status' => 'auto_closed',
