@@ -219,6 +219,8 @@ class OrderController extends Controller
                 ];
             }
 
+            $trimmedNotes = trim((string) ($request->notes ?? ''));
+
             // 1. Buat Order (Auto-approved)
             $order = Order::create([
                 'order_number' => $orderNumber,
@@ -227,7 +229,7 @@ class OrderController extends Controller
                 'visit_id' => $request->visit_id,
                 'total_amount' => $grandTotal,
                 'order_status' => 'approved',
-                'notes' => $request->notes,
+                'notes' => $trimmedNotes !== '' ? $trimmedNotes : null,
             ]);
 
             // 2. Simpan Order Items

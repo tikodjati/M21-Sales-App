@@ -64,6 +64,7 @@ class _MockApiAdapter implements HttpClientAdapter {
   final Map<String, dynamic>? _scheduleMeta;
   final List<Map<String, dynamic>> _returns;
   static String? lastSubmittedPaymentMethod;
+  static String? lastSubmittedNotes;
   static Map<String, dynamic>? lastSubmittedReturn;
 
   static List<Map<String, dynamic>> _defaultReturns() => [
@@ -370,11 +371,14 @@ class _MockApiAdapter implements HttpClientAdapter {
     } else if (options.path.endsWith('/orders') && options.method.toUpperCase() == 'POST') {
       if (options.data is Map) {
         lastSubmittedPaymentMethod = (options.data as Map)['payment_method']?.toString();
+        lastSubmittedNotes = (options.data as Map)['notes']?.toString();
       } else if (options.data is FormData) {
         final fd = options.data as FormData;
         for (final entry in fd.fields) {
           if (entry.key == 'payment_method') {
             lastSubmittedPaymentMethod = entry.value;
+          } else if (entry.key == 'notes') {
+            lastSubmittedNotes = entry.value;
           }
         }
       }
@@ -2334,5 +2338,87 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Toko Sudah Dikunjungi'), findsOneWidget);
     expect(find.text('Toko Belum Dikunjungi'), findsNothing);
+  });
+
+  testWidgets('CreateOrderScreen sends optional order notes from payment step and OrderListScreen displays them', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    _MockApiAdapter.lastSubmittedNotes = null;
+
+    await tester.pumpWidget(
+      _wrapWithProviders(CreateOrderScreen(store: sampleStore), size: const Size(390, 844)),
+    );
+    await tester.pumpAndSettle();
+
+    // Tambah 1 produk ke keranjang lalu lanjut ke langkah pembayaran
+    await tester.tap(find.text('Pilih').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tambah ke Order'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pilih Pembayaran'));
+    await tester.pumpAndSettle();
+
+    // Pilih metode Cash
+    await tester.scrollUntilVisible(
+      find.text('Cash (Tunai Langsung)'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cash (Tunai Langsung)'));
+    await tester.pumpAndSettle();
+
+    // Scroll ke kolom Catatan untuk Admin, ketuk preset & tambah teks
+    final preset = find.text('Toko tutup siang');
+    await tester.scrollUntilVisible(
+      preset,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(preset);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Kirim Pesanan'));
+    await tester.pumpAndSettle();
+
+    expect(_MockApiAdapter.lastSubmittedNotes, 'Toko tutup siang');
+    expect(find.text('Catatan: Toko tutup siang'), findsOneWidget);
+
+    // Pastikan OrderListScreen menampilkan catatan pada kartu yang dibuka
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      _wrapWithProviders(
+        const OrderListScreen(),
+        size: const Size(360, 780),
+        mockOrders: [
+          {
+            'id': 301,
+            'order_number': 'M21-NOTE-01',
+            'user_id': 2,
+            'store_id': 1,
+            'store_name': 'Toko Note',
+            'total_amount': 140000,
+            'order_status': 'approved',
+            'notes': 'Toko tutup jam 14.00',
+            'created_at': DateTime.now().toUtc().toIso8601String(),
+            'payment': {
+              'id': 301,
+              'order_id': 301,
+              'payment_method': 'cash',
+              'payment_status': 'paid',
+              'paid_amount': 140000,
+            },
+            'items': [],
+          },
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('#M21-NOTE-01'));
+    await tester.pumpAndSettle();
+    expect(find.text('Catatan:'), findsOneWidget);
+    expect(find.text('Toko tutup jam 14.00'), findsOneWidget);
   });
 }

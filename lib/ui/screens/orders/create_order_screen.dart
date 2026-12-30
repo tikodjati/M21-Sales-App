@@ -29,7 +29,15 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   String? _selectedPaymentMethod; // 'cash', 'tempo', 'transfer'
   File? _proofOfTransferImage;
   final ImagePicker _picker = ImagePicker();
+  static const List<String> _notePresets = [
+    'Toko tutup siang',
+    'Buka sore / malam',
+    'Kirim sebelum siang',
+    'Hubungi PIC dulu',
+  ];
+
   final TextEditingController _productSearchController = TextEditingController();
+  final TextEditingController _notesController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   String _productSearchQuery = '';
 
@@ -50,6 +58,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   @override
   void dispose() {
     _productSearchController.dispose();
+    _notesController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -423,12 +432,14 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
 
     final orderTotalSnapshot = orderProvider.cartTotal;
     final paymentLabelSnapshot = _paymentMethodLabel(paymentMethod);
+    final notesSnapshot = _notesController.text.trim();
 
     final success = await orderProvider.submitOrder(
       storeId: widget.store.id,
       visitId: visitProvider.activeVisitId,
       paymentMethod: paymentMethod,
       proofOfTransferImage: _proofOfTransferImage,
+      notes: notesSnapshot.isEmpty ? null : notesSnapshot,
     );
 
     if (!mounted) return;
@@ -486,6 +497,16 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                         fontFeatures: AppTheme.tabularFigures,
                       ),
                     ),
+                    if (notesSnapshot.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Catatan: $notesSnapshot',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1584,6 +1605,80 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     );
   }
 
+  void _appendNotePreset(String preset) {
+    final current = _notesController.text.trim();
+    if (current.toLowerCase().contains(preset.toLowerCase())) return;
+    final next = current.isEmpty ? preset : '$current, $preset';
+    _notesController.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+    setState(() {});
+  }
+
+  Widget _buildOrderNotesSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Catatan untuk Admin (Opsional)',
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.textPrimary),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Info jadwal buka/tutup toko, permintaan kirim, atau pesan penting lain.',
+          style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+        ),
+        const SizedBox(height: 10),
+        SculptedCard(
+          radius: 10,
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: _notePresets.map((preset) {
+                  final alreadyAdded =
+                      _notesController.text.toLowerCase().contains(preset.toLowerCase());
+                  return TactileFilterChip(
+                    label: preset,
+                    selected: alreadyAdded,
+                    onTap: () => _appendNotePreset(preset),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _notesController,
+                maxLines: 3,
+                minLines: 2,
+                maxLength: 1000,
+                textInputAction: TextInputAction.newline,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'Contoh: Toko tutup jam 14.00, titip ke karyawan depan...',
+                  filled: true,
+                  fillColor: AppColors.inputFill,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide(color: AppColors.border),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide(color: AppColors.primary, width: 1.5),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildPaymentStep(OrderProvider orderProvider) {
     return ListView(
       controller: _scrollController,
@@ -1602,6 +1697,8 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
               _buildOrderSummaryCard(orderProvider),
               const SizedBox(height: 18),
               _buildPaymentSection(),
+              const SizedBox(height: 18),
+              _buildOrderNotesSection(),
             ],
           ),
         ),

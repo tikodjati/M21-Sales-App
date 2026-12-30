@@ -111,4 +111,65 @@ class OrderPoAccumulationTest extends TestCase
             ->assertSee('M21-YEST-01')
             ->assertDontSee('M21-TODAY-01');
     }
+
+    public function test_sales_can_submit_order_with_notes_and_admin_sees_and_searches_it(): void
+    {
+        $admin = User::create([
+            'username' => 'admin_note',
+            'name' => 'Admin M21',
+            'password' => 'admin123',
+            'role' => 'admin',
+            'status' => 'active',
+        ]);
+        $sales = User::create([
+            'username' => 'emi_note',
+            'name' => 'EMI WIDIYATI',
+            'password' => 'emi123',
+            'role' => 'sales',
+            'status' => 'active',
+        ]);
+        $store = Store::create([
+            'user_id' => $sales->id,
+            'store_code' => 'JOG-000800',
+            'store_name' => 'Toko Catatan Pagi',
+            'owner_name' => 'Pak Joko',
+            'phone_number' => null,
+            'address' => 'Jl. Solo KM 6',
+            'latitude' => -7.78,
+            'longitude' => 110.40,
+        ]);
+        $product = \App\Models\Product::create([
+            'product_name' => 'Wafer Note Test',
+            'price_pcs' => 0,
+            'price_pack' => 100000,
+            'price_box' => 380000,
+            'is_active' => true,
+        ]);
+
+        \Laravel\Sanctum\Sanctum::actingAs($sales);
+        $res = $this->postJson('/api/orders', [
+            'store_id' => $store->id,
+            'payment_method' => 'cash',
+            'notes' => '  Toko tutup jam 14.00, titip ke karyawan depan  ',
+            'items' => [
+                ['product_id' => $product->id, 'unit' => 'pack', 'quantity' => 2],
+            ],
+        ]);
+        $res->assertCreated();
+        $orderId = (int) $res->json('order_id');
+
+        $order = Order::findOrFail($orderId);
+        $this->assertSame('Toko tutup jam 14.00, titip ke karyawan depan', $order->notes);
+
+        $this->actingAs($admin)
+            ->get(route('admin.orders.index', ['q' => 'tutup jam 14']))
+            ->assertOk()
+            ->assertSee('Ada Catatan')
+            ->assertSee('Toko tutup jam 14.00');
+
+        $this->actingAs($admin)
+            ->get(route('admin.orders.show', $order))
+            ->assertOk()
+            ->assertSee('Toko tutup jam 14.00, titip ke karyawan depan');
+    }
 }

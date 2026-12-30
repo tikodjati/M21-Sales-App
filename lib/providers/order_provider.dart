@@ -214,6 +214,7 @@ class OrderProvider extends ChangeNotifier {
     int? visitId,
     required String paymentMethod, // 'cash', 'tempo', 'transfer'
     File? proofOfTransferImage,
+    String? notes,
   }) async {
     if (_cartItems.isEmpty) {
       _errorMessage = 'Keranjang belanja masih kosong.';
@@ -225,6 +226,8 @@ class OrderProvider extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
 
+    final trimmedNotes = notes?.trim() ?? '';
+
     try {
       dynamic data;
       if (paymentMethod == 'transfer' && proofOfTransferImage != null) {
@@ -234,6 +237,9 @@ class OrderProvider extends ChangeNotifier {
           formData.fields.add(MapEntry('visit_id', visitId.toString()));
         }
         formData.fields.add(MapEntry('payment_method', paymentMethod));
+        if (trimmedNotes.isNotEmpty) {
+          formData.fields.add(MapEntry('notes', trimmedNotes));
+        }
         formData.fields.add(MapEntry(
           'items',
           jsonEncode(_cartItems.map((item) => item.toJson()).toList()),
@@ -253,6 +259,7 @@ class OrderProvider extends ChangeNotifier {
           'store_id': storeId,
           'visit_id': ?visitId,
           'payment_method': paymentMethod,
+          if (trimmedNotes.isNotEmpty) 'notes': trimmedNotes,
           'items': _cartItems.map((item) => item.toJson()).toList(),
         };
       }

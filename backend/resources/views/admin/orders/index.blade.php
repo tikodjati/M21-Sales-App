@@ -169,7 +169,7 @@
                     <span class="meta-dot" aria-hidden="true">&middot;</span>
                     <span class="tabular">{{ $order->created_at->format('d M Y, H:i') }}</span>
                   </div>
-                  @if ($hasDiscReq || $pendingRetCount > 0)
+                  @if ($hasDiscReq || $pendingRetCount > 0 || !empty(trim((string) $order->notes)))
                     <div class="prod-meta-row">
                       @if ($pendingRetCount > 0)
                         <span class="badge badge-danger">{{ $pendingRetCount }} Retur Menunggu</span>
@@ -177,7 +177,15 @@
                       @if ($hasDiscReq)
                         <span class="badge badge-warning">Minta Diskon</span>
                       @endif
+                      @if (!empty(trim((string) $order->notes)))
+                        <span class="badge badge-primary" title="{{ $order->notes }}">Ada Catatan</span>
+                      @endif
                     </div>
+                    @if (!empty(trim((string) $order->notes)))
+                      <div class="text-muted" style="font-size:11.5px; margin-top:3px; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                        {{ \Illuminate\Support\Str::limit(strtok($order->notes, "\n"), 64) }}
+                      </div>
+                    @endif
                   @endif
                 </td>
                 <td style="color:var(--text-body);">{{ $order->user?->name ?? 'Sales' }}</td>

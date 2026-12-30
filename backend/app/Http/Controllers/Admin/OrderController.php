@@ -50,6 +50,7 @@ class OrderController extends Controller
             $pattern = '%' . mb_strtolower($search) . '%';
             $query->where(function ($q) use ($pattern) {
                 $q->whereRaw('LOWER(order_number) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(COALESCE(notes, \'\')) LIKE ?', [$pattern])
                     ->orWhereHas('store', function ($sq) use ($pattern) {
                         $sq->whereRaw('LOWER(store_name) LIKE ?', [$pattern])
                             ->orWhereRaw('LOWER(COALESCE(store_code, \'\')) LIKE ?', [$pattern]);
