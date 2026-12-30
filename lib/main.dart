@@ -44,11 +44,23 @@ class M21SalesApp extends StatefulWidget {
 }
 
 class _M21SalesAppState extends State<M21SalesApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<AuthProvider>().checkAuthStatus();
+      if (!mounted) return;
+      final authProvider = context.read<AuthProvider>();
+      authProvider.setForcedLogoutCallback(() {
+        if (!mounted) return;
+        context.read<VisitProvider>().clearActiveVisit();
+        context.read<OrderProvider>().reset();
+        context.read<StoreProvider>().reset();
+        context.read<TimelineProvider>().reset();
+        _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+      });
+      authProvider.checkAuthStatus();
     });
   }
 
@@ -58,6 +70,7 @@ class _M21SalesAppState extends State<M21SalesApp> {
     AppColors.setDarkMode(themeProvider.isDarkMode);
 
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'M21 Sales App',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,

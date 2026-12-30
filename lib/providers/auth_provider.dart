@@ -11,14 +11,38 @@ class AuthProvider extends ChangeNotifier {
   bool _isInitializing = true;
   bool _isLoading = false;
   String? _errorMessage;
+  String? _sessionExpiredMessage;
+  VoidCallback? _onForcedLogout;
 
-  AuthProvider(this._apiClient);
+  AuthProvider(this._apiClient) {
+    _apiClient.setUnauthorizedHandler(_handleSessionExpired);
+  }
+
+  void setForcedLogoutCallback(VoidCallback? callback) {
+    _onForcedLogout = callback;
+  }
 
   UserModel? get currentUser => _currentUser;
   bool get isInitializing => _isInitializing;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+  String? get sessionExpiredMessage => _sessionExpiredMessage;
   bool get isAuthenticated => _currentUser != null;
+
+  void _handleSessionExpired(String message) {
+    if (_currentUser == null) return;
+    _currentUser = null;
+    _errorMessage = message;
+    _sessionExpiredMessage = message;
+    _onForcedLogout?.call();
+    notifyListeners();
+  }
+
+  void clearSessionExpiredMessage() {
+    if (_sessionExpiredMessage == null) return;
+    _sessionExpiredMessage = null;
+    notifyListeners();
+  }
 
   /// Inisialisasi token dari SharedPreferences dan ambil profil user
   Future<void> checkAuthStatus() async {
@@ -53,6 +77,7 @@ class AuthProvider extends ChangeNotifier {
   Future<bool> login(String username, String password) async {
     _isLoading = true;
     _errorMessage = null;
+    _sessionExpiredMessage = null;
     notifyListeners();
 
     try {
@@ -105,6 +130,7 @@ class AuthProvider extends ChangeNotifier {
     await TokenStorage.deleteToken();
 
     _currentUser = null;
+    _sessionExpiredMessage = null;
     notifyListeners();
   }
 }

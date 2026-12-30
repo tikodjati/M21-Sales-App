@@ -2582,4 +2582,102 @@ void main() {
     );
     expect(pingFinder, findsOneWidget);
   });
+
+  testWidgets('HTTP 401 on protected endpoint auto-logs out and shows Indonesian notice on LoginScreen', (tester) async {
+    const viewport = Size(360, 780);
+    tester.view.physicalSize = viewport;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    late AuthProvider authProvider;
+    var forcedLogoutCalled = false;
+    DioException? caught;
+    String? tokenAfter401;
+
+    await tester.runAsync(() async {
+      await TokenStorage.writeToken('stale-token-123');
+      final apiClient = ApiClient();
+      apiClient.dio.httpClientAdapter = _UnauthTestAdapter();
+
+      authProvider = AuthProvider(apiClient);
+      authProvider.setForcedLogoutCallback(() {
+        forcedLogoutCalled = true;
+      });
+
+      final loggedIn = await authProvider.login('andriana', 'andriana123');
+      expect(loggedIn, isTrue);
+      expect(authProvider.isAuthenticated, isTrue);
+
+      try {
+        await apiClient.dio.post(ApiEndpoints.checkIn, data: {'store_id': 4254});
+      } on DioException catch (e) {
+        caught = e;
+      }
+      tokenAfter401 = await TokenStorage.readToken();
+    });
+
+    expect(caught, isNotNull);
+    expect(forcedLogoutCalled, isTrue);
+    expect(authProvider.isAuthenticated, isFalse);
+    expect(authProvider.sessionExpiredMessage, ApiClient.sessionExpiredMessage);
+    expect(tokenAfter401, isNull);
+    expect(
+      ApiClient.extractErrorMessage(caught!, fallback: 'Gagal'),
+      ApiClient.sessionExpiredMessage,
+    );
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => ThemeProvider()),
+          ChangeNotifierProvider.value(value: authProvider),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const LoginScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(ApiClient.sessionExpiredMessage), findsOneWidget);
+    expect(find.text('Unauthenticated.'), findsNothing);
+  });
+}
+
+class _UnauthTestAdapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    if (options.path.endsWith('/login')) {
+      return ResponseBody.fromString(
+        jsonEncode({
+          'token': 'fresh-token-1',
+          'user': {
+            'id': 18,
+            'username': 'andriana',
+            'name': 'ANDRIANA YULIASTUTI',
+            'role': 'sales',
+            'status': 'active',
+          },
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    return ResponseBody.fromString(
+      jsonEncode({'message': 'Unauthenticated.'}),
+      401,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
 }

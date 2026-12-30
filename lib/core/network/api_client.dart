@@ -4,8 +4,21 @@ import '../constants/api_endpoints.dart';
 import '../storage/token_storage.dart';
 
 class ApiClient {
+  static const String sessionExpiredMessage =
+      'Sesi Anda berakhir karena akun masuk di perangkat lain atau masa login sudah habis. Silakan login kembali.';
+
   late final Dio dio;
   Completer<String?>? _failoverCompleter;
+  void Function(String message)? _onUnauthorized;
+
+  void setUnauthorizedHandler(void Function(String message)? handler) {
+    _onUnauthorized = handler;
+  }
+
+  static bool _isAuthEndpoint(String path) {
+    final lower = path.toLowerCase();
+    return lower.endsWith('/login') || lower.endsWith('/logout');
+  }
 
   ApiClient() {
     dio = Dio(
@@ -34,6 +47,13 @@ class ApiClient {
           return handler.next(options);
         },
         onError: (DioException error, handler) async {
+          if (error.response?.statusCode == 401 &&
+              !_isAuthEndpoint(error.requestOptions.path)) {
+            await TokenStorage.deleteToken();
+            _onUnauthorized?.call(sessionExpiredMessage);
+            return handler.next(error);
+          }
+
           final isNetworkError = error.type == DioExceptionType.connectionError ||
               error.type == DioExceptionType.connectionTimeout;
 
@@ -107,6 +127,11 @@ class ApiClient {
     DioException error, {
     required String fallback,
   }) {
+    if (error.response?.statusCode == 401 &&
+        !_isAuthEndpoint(error.requestOptions.path)) {
+      return sessionExpiredMessage;
+    }
+
     final resData = error.response?.data;
     if (resData is Map) {
       if (resData['errors'] is Map && (resData['errors'] as Map).isNotEmpty) {
