@@ -20,8 +20,9 @@ class DashboardController extends Controller
         $approvedReturnsTotal = (float) $activeOrders->sum(fn (Order $o) => $o->approvedFinancialReturnTotal());
         $totalOmzet = max(0.0, round($grossOmzet - $approvedReturnsTotal, 2));
 
+        $todayWib = now('Asia/Jakarta');
         $todayOrdersCount = $activeOrders
-            ->filter(fn ($o) => $o->created_at && $o->created_at->isToday())
+            ->filter(fn ($o) => $o->created_at && $o->created_at->copy()->timezone('Asia/Jakarta')->isSameDay($todayWib))
             ->count();
 
         $overdueOrders = $activeOrders->filter(fn (Order $o) => $o->isOverdue());

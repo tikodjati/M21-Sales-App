@@ -363,7 +363,7 @@ class OrderReturnService
         $amtFmt = 'Rp ' . number_format((float) $orderReturn->total_return_amount, 0, ',', '.');
         $logLine = 'Retur #' . $orderReturn->return_number . ' disetujui ('
             . $orderReturn->returnTypeLabel() . ' · ' . $orderReturn->resolutionLabel()
-            . ' ' . $amtFmt . ') oleh ' . $admin->name . ' pada ' . now()->format('d/m/Y H:i');
+            . ' ' . $amtFmt . ') oleh ' . $admin->name . ' pada ' . now('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB';
 
         if ($payment && $orderReturn->resolution === 'deduct_bill') {
             $newNet = $lockedOrder->netAmount();

@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 
 class AdminAuthController extends Controller
 {
@@ -27,26 +29,22 @@ class AdminAuthController extends Controller
             'password.required' => 'Kata sandi wajib diisi.',
         ]);
 
-        if (!Auth::attempt([
-            'username' => trim($credentials['username']),
-            'password' => $credentials['password'],
-        ], $request->boolean('remember'))) {
+        $normalizedUsername = mb_strtolower(trim($credentials['username']));
+        $user = User::whereRaw('LOWER(username) = ?', [$normalizedUsername])->first();
+
+        if (!$user || !Hash::check($credentials['password'], $user->password)) {
             return back()
                 ->withInput($request->only('username'))
                 ->with('error', 'Username atau kata sandi tidak sesuai.');
         }
 
-        $user = Auth::user();
         if (!$user->isAdmin() || $user->status !== 'active') {
-            Auth::logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
-
             return back()
                 ->withInput($request->only('username'))
                 ->with('error', 'Akses ditolak. Hanya akun Admin aktif yang dapat masuk ke dashboard web.');
         }
 
+        Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
 
         return redirect()

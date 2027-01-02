@@ -146,6 +146,26 @@ void main() {
       expect(order.items.first.netUnitPrice, 100000);
     });
 
+    test('OrderModel poValue matches Web Admin financial return deduction formula', () {
+      final order = OrderModel.fromJson({
+        'id': 44,
+        'order_number': 'M21-PO-SYNC',
+        'user_id': 2,
+        'store_id': 1,
+        'total_amount': 500000,
+        'approved_return_deduction': 0,
+        'approved_financial_return_total': 150000,
+        'po_value': 350000,
+        'net_amount': 500000,
+        'order_status': 'approved',
+        'created_at': '2027-01-02T10:00:00Z',
+        'items': [],
+      });
+
+      expect(order.netAmount, 500000);
+      expect(order.poValue, 350000);
+    });
+
     test('OrderReturnModel deserializes return header and items cleanly', () {
       final ret = OrderReturnModel.fromJson({
         'id': 5,

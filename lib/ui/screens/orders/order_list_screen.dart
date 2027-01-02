@@ -99,11 +99,11 @@ class _OrderListScreenState extends State<OrderListScreen> {
   }) {
     final todayOrders = _ordersByDate(allOrders, today);
     final activeToday = todayOrders.where((o) => !o.isCancelled).toList();
-    final todayPoValue = activeToday.fold(0.0, (sum, o) => sum + o.netAmount);
+    final todayPoValue = activeToday.fold(0.0, (sum, o) => sum + o.poValue);
 
     final activeInSelected = dateOrders.where((o) => !o.isCancelled).toList();
     final cancelledInSelected = dateOrders.where((o) => o.isCancelled).length;
-    final selectedPoValue = activeInSelected.fold(0.0, (sum, o) => sum + o.netAmount);
+    final selectedPoValue = activeInSelected.fold(0.0, (sum, o) => sum + o.poValue);
 
     final isDateFiltered = _selectedDate != null;
     final headerLabel = isDateFiltered
@@ -113,7 +113,7 @@ class _OrderListScreenState extends State<OrderListScreen> {
     final mainCount = isDateFiltered ? activeInSelected.length : activeToday.length;
 
     final allActive = allOrders.where((o) => !o.isCancelled).toList();
-    final allActiveValue = allActive.fold(0.0, (sum, o) => sum + o.netAmount);
+    final allActiveValue = allActive.fold(0.0, (sum, o) => sum + o.poValue);
 
     return SculptedCard(
       radius: 10,

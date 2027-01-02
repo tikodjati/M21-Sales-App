@@ -19,7 +19,8 @@ class AuthController extends Controller
             'password' => 'required|string',
         ]);
 
-        $user = User::where('username', $request->username)->first();
+        $normalizedUsername = mb_strtolower(trim((string) $request->username));
+        $user = User::whereRaw('LOWER(username) = ?', [$normalizedUsername])->first();
 
         if (!$user || !Hash::check($request->password, $user->password)) {
             return response()->json([

@@ -209,7 +209,9 @@ class Order extends Model
         }
         return $payment->payment_method === 'tempo'
             && $payment->due_date
-            && now()->startOfDay()->greaterThan($payment->due_date);
+            && now('Asia/Jakarta')->startOfDay()->greaterThan(
+                $payment->due_date->copy()->timezone('Asia/Jakarta')->startOfDay()
+            );
     }
 
     public function pendingReturnCount(): int

@@ -39,6 +39,8 @@ class OrderController extends Controller
             $totalAmount = (float) $order->total_amount;
             $approvedReturnAmount = $order->approvedReturnTotal();
             $approvedReturnDeduction = $order->approvedReturnDeduction();
+            $approvedFinancialReturnTotal = $order->approvedFinancialReturnTotal();
+            $poValue = max(0.0, round($totalAmount - $approvedFinancialReturnTotal, 2));
             $netAmount = $order->netAmount();
             $paidAmount = $order->effectivePaidAmount();
             $remainingAmount = $order->remainingAmount();
@@ -57,6 +59,8 @@ class OrderController extends Controller
                 'total_amount' => $totalAmount,
                 'approved_return_amount' => $approvedReturnAmount,
                 'approved_return_deduction' => $approvedReturnDeduction,
+                'approved_financial_return_total' => $approvedFinancialReturnTotal,
+                'po_value' => $poValue,
                 'net_amount' => $netAmount,
                 'pending_return_count' => $pendingReturnCount,
                 'pending_settlement_count' => $pendingSettlementCount,
@@ -224,6 +228,28 @@ class OrderController extends Controller
 
             $trimmedNotes = trim((string) ($request->notes ?? ''));
 
+            // Peringatan tagihan overdue bila membuat pesanan tempo baru
+            $overdueCount = 0;
+            $overdueTotal = 0.0;
+            $warningMessage = null;
+            if ($request->payment_method === 'tempo') {
+                $overdueOrders = Order::with(['payment', 'returns'])
+                    ->where('store_id', $store->id)
+                    ->where('order_status', '!=', 'cancelled')
+                    ->get()
+                    ->filter(fn (Order $o) => $o->isOverdue());
+                $overdueCount = $overdueOrders->count();
+                $overdueTotal = round((float) $overdueOrders->sum(fn (Order $o) => $o->remainingAmount()), 2);
+
+                if ($overdueCount > 0 && $overdueTotal > 0.01) {
+                    $warningMessage = 'Perhatian: toko masih memiliki ' . $overdueCount
+                        . ' tagihan overdue senilai Rp ' . number_format($overdueTotal, 0, ',', '.') . '.';
+                    $warnLine = 'PERINGATAN OVERDUE: Pesanan tempo dibuat saat toko memiliki '
+                        . $overdueCount . ' tagihan overdue (Rp ' . number_format($overdueTotal, 0, ',', '.') . ').';
+                    $trimmedNotes = $trimmedNotes !== '' ? $trimmedNotes . "\n" . $warnLine : $warnLine;
+                }
+            }
+
             // 1. Buat Order (Auto-approved)
             $order = Order::create([
                 'order_number' => $orderNumber,
@@ -245,7 +271,7 @@ class OrderController extends Controller
             $paymentStatus = 'pending';
 
             if ($request->payment_method === 'tempo') {
-                $dueDate = now()->addDays(14)->toDateString(); // Jatuh tempo 14 hari
+                $dueDate = now('Asia/Jakarta')->addDays(14)->toDateString(); // Jatuh tempo 14 hari (WIB)
             } elseif ($request->payment_method === 'cash') {
                 $paymentStatus = 'paid';
             }
@@ -275,15 +301,28 @@ class OrderController extends Controller
                 amount: (float) $grandTotal,
                 latitude: $store->latitude !== null ? (float) $store->latitude : null,
                 longitude: $store->longitude !== null ? (float) $store->longitude : null,
-                meta: ['order_id' => $order->id, 'order_number' => $order->order_number, 'payment_method' => $request->payment_method],
+                meta: [
+                    'order_id' => $order->id,
+                    'order_number' => $order->order_number,
+                    'payment_method' => $request->payment_method,
+                    'has_overdue_warning' => $overdueCount > 0,
+                ],
             );
 
-            return response()->json([
+            $responsePayload = [
                 'message' => 'Pesanan berhasil dibuat dan otomatis disetujui (Auto-approved).',
                 'order_id' => $order->id,
                 'order_number' => $order->order_number,
                 'total_amount' => $order->total_amount,
-            ], 201);
+                'has_overdue_warning' => $overdueCount > 0,
+            ];
+            if ($warningMessage !== null) {
+                $responsePayload['overdue_count'] = $overdueCount;
+                $responsePayload['overdue_amount'] = $overdueTotal;
+                $responsePayload['warning_message'] = $warningMessage;
+            }
+
+            return response()->json($responsePayload, 201);
         });
     }
 
@@ -293,39 +332,49 @@ class OrderController extends Controller
     public function cancel($id, Request $request)
     {
         $currentUser = $request->user();
-        $order = Order::with('payment')->findOrFail($id);
 
-        if ((int) $order->user_id !== (int) $currentUser->id && !$currentUser->isAdmin()) {
+        return DB::transaction(function () use ($id, $currentUser) {
+            $order = Order::lockForUpdate()->findOrFail($id);
+            $payment = Payment::where('order_id', $order->id)->lockForUpdate()->first();
+
+            if ((int) $order->user_id !== (int) $currentUser->id && !$currentUser->isAdmin()) {
+                return response()->json([
+                    'message' => 'Anda tidak memiliki hak untuk membatalkan pesanan ini.',
+                ], 403);
+            }
+
+            if ($order->order_status === 'cancelled') {
+                return response()->json([
+                    'message' => 'Pesanan #' . $order->order_number . ' sudah dibatalkan sebelumnya.',
+                ], 422);
+            }
+
+            if ($payment && ($payment->payment_status === 'paid' || (float) ($payment->paid_amount ?? 0) > 0)) {
+                return response()->json([
+                    'message' => 'Pesanan yang sudah dibayar atau dicicil tidak dapat dibatalkan.',
+                ], 422);
+            }
+
+            if ($order->hasActiveReturns()) {
+                return response()->json([
+                    'message' => 'Pesanan yang memiliki pengajuan atau riwayat retur tidak dapat dibatalkan.',
+                ], 422);
+            }
+
+            if ($order->pendingSettlementCount() > 0) {
+                return response()->json([
+                    'message' => 'Pesanan yang memiliki pengajuan setoran menunggu verifikasi Admin tidak dapat dibatalkan.',
+                ], 422);
+            }
+
+            $order->update([
+                'order_status' => 'cancelled',
+            ]);
+
             return response()->json([
-                'message' => 'Anda tidak memiliki hak untuk membatalkan pesanan ini.',
-            ], 403);
-        }
-
-        if ($order->payment && ($order->payment->payment_status === 'paid' || (float) ($order->payment->paid_amount ?? 0) > 0)) {
-            return response()->json([
-                'message' => 'Pesanan yang sudah dibayar atau dicicil tidak dapat dibatalkan.',
-            ], 422);
-        }
-
-        if ($order->hasActiveReturns()) {
-            return response()->json([
-                'message' => 'Pesanan yang memiliki pengajuan atau riwayat retur tidak dapat dibatalkan.',
-            ], 422);
-        }
-
-        if ($order->pendingSettlementCount() > 0) {
-            return response()->json([
-                'message' => 'Pesanan yang memiliki pengajuan setoran menunggu verifikasi Admin tidak dapat dibatalkan.',
-            ], 422);
-        }
-
-        $order->update([
-            'order_status' => 'cancelled',
-        ]);
-
-        return response()->json([
-            'message' => 'Pesanan #' . $order->order_number . ' berhasil dibatalkan.',
-        ]);
+                'message' => 'Pesanan #' . $order->order_number . ' berhasil dibatalkan.',
+            ]);
+        });
     }
 
     /**
@@ -455,7 +504,7 @@ class OrderController extends Controller
                 ]);
 
                 $logLine = 'Pengajuan setoran ' . $payNowFmt . ' (' . $methodLabel . ') oleh ' . $currentUser->name
-                    . ' pada ' . now()->format('d/m/Y H:i') . ' - Menunggu verifikasi Admin'
+                    . ' pada ' . now('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB - Menunggu verifikasi Admin'
                     . ($noteText !== '' ? ' - ' . $noteText : '');
                 $existingNotes = trim((string) ($order->notes ?? ''));
                 $order->update([
@@ -515,10 +564,10 @@ class OrderController extends Controller
 
             $remainingFmt = 'Rp ' . number_format($newRemaining, 0, ',', '.');
             if ($isNowFullyPaid) {
-                $settlementLog = 'Dilunasi ' . $payNowFmt . ' (' . $methodLabel . ') pada ' . now()->format('d/m/Y H:i')
+                $settlementLog = 'Dilunasi ' . $payNowFmt . ' (' . $methodLabel . ') pada ' . now('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB'
                     . ($noteText !== '' ? ' - ' . $noteText : '');
             } else {
-                $settlementLog = 'Cicilan ' . $payNowFmt . ' (' . $methodLabel . ') pada ' . now()->format('d/m/Y H:i')
+                $settlementLog = 'Cicilan ' . $payNowFmt . ' (' . $methodLabel . ') pada ' . now('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB'
                     . ' · Sisa: ' . $remainingFmt
                     . ($noteText !== '' ? ' - ' . $noteText : '');
             }

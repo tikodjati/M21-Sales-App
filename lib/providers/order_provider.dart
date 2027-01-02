@@ -43,6 +43,7 @@ class OrderProvider extends ChangeNotifier {
   String? _errorMessage;
   String? _lastSettlementMessage;
   String? _lastReturnMessage;
+  String? _lastOrderWarningMessage;
 
   OrderProvider(this._apiClient);
 
@@ -58,6 +59,7 @@ class OrderProvider extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   String? get lastSettlementMessage => _lastSettlementMessage;
   String? get lastReturnMessage => _lastReturnMessage;
+  String? get lastOrderWarningMessage => _lastOrderWarningMessage;
   int get pendingReturnsCount => _returns.where((r) => r.isPending).length;
 
   List<OrderModel> get overdueOrders =>
@@ -216,6 +218,8 @@ class OrderProvider extends ChangeNotifier {
     File? proofOfTransferImage,
     String? notes,
   }) async {
+    if (_isLoading) return false;
+
     if (_cartItems.isEmpty) {
       _errorMessage = 'Keranjang belanja masih kosong.';
       notifyListeners();
@@ -224,6 +228,7 @@ class OrderProvider extends ChangeNotifier {
 
     _isLoading = true;
     _errorMessage = null;
+    _lastOrderWarningMessage = null;
     notifyListeners();
 
     final trimmedNotes = notes?.trim() ?? '';
@@ -270,6 +275,9 @@ class OrderProvider extends ChangeNotifier {
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
+        _lastOrderWarningMessage = response.data is Map
+            ? response.data['warning_message']?.toString()
+            : null;
         clearCart();
         try {
           await fetchOrders();
@@ -530,6 +538,7 @@ class OrderProvider extends ChangeNotifier {
     _errorMessage = null;
     _lastSettlementMessage = null;
     _lastReturnMessage = null;
+    _lastOrderWarningMessage = null;
     notifyListeners();
   }
 }

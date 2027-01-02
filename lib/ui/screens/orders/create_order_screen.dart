@@ -431,6 +431,41 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       return;
     }
 
+    final storeDebt = orderProvider.debtSummaryForStore(widget.store.id);
+    if (paymentMethod == 'tempo' && storeDebt.hasOverdue) {
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: AppColors.warning),
+              const SizedBox(width: 8),
+              const Expanded(child: Text('Toko Memiliki Tagihan Overdue')),
+            ],
+          ),
+          content: Text(
+            '${widget.store.storeName} masih memiliki ${storeDebt.overdueCount} tagihan jatuh tempo sebesar ${CurrencyFormatter.format(storeDebt.overdueRemaining)}. Pastikan sudah ada persetujuan sebelum menambah pesanan tempo baru.',
+            style: const TextStyle(fontSize: 13.5, height: 1.4),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.warning,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Tetap Kirim Tempo'),
+            ),
+          ],
+        ),
+      );
+      if (proceed != true || !mounted) return;
+    }
+
     final orderTotalSnapshot = orderProvider.cartTotal;
     final paymentLabelSnapshot = _paymentMethodLabel(paymentMethod);
     final notesSnapshot = _notesController.text.trim();
@@ -505,6 +540,26 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                         style: TextStyle(
                           fontSize: 12,
                           color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                    if (orderProvider.lastOrderWarningMessage != null &&
+                        orderProvider.lastOrderWarningMessage!.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: AppColors.warningSurface,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          orderProvider.lastOrderWarningMessage!,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.warning,
+                          ),
                         ),
                       ),
                     ],
@@ -1424,6 +1479,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   }
 
   Widget _buildPaymentSection() {
+    final storeDebt = context.watch<OrderProvider>().debtSummaryForStore(widget.store.id);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1484,6 +1540,37 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                   title: Text('Tempo 14 Hari (Kredit)', style: TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text('Jatuh tempo 14 hari kalender'),
                 ),
+                if (_selectedPaymentMethod == 'tempo' && storeDebt.hasOverdue) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.warningSurface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(Icons.warning_amber_rounded, size: 18, color: AppColors.warning),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Perhatian: toko masih memiliki ${storeDebt.overdueCount} tagihan overdue (${CurrencyFormatter.format(storeDebt.overdueRemaining)}). Pertimbangkan pembayaran tunai atau transfer.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.warning,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 const Divider(),
                 const RadioListTile<String>(
                   value: 'transfer',

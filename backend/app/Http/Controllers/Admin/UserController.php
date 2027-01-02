@@ -43,14 +43,26 @@ class UserController extends Controller
 
     public function store(Request $request)
     {
+        $request->merge(['username' => trim((string) $request->input('username', ''))]);
+
         $validated = $request->validate([
             'name' => 'required|string|max:160',
-            'username' => 'required|string|alpha_dash|max:60|unique:users,username',
+            'username' => [
+                'required',
+                'string',
+                'alpha_dash',
+                'max:60',
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    $exists = User::whereRaw('LOWER(username) = ?', [mb_strtolower((string) $value)])->exists();
+                    if ($exists) {
+                        $fail('Username sudah terdaftar (tidak membedakan huruf besar/kecil).');
+                    }
+                },
+            ],
             'role' => 'required|in:sales,admin',
             'status' => 'required|in:active,inactive',
             'password' => 'required|string|min:8|confirmed',
         ], [
-            'username.unique' => 'Username sudah terdaftar.',
             'username.alpha_dash' => 'Username hanya boleh huruf, angka, tanda hubung, atau garis bawah.',
             'password.min' => 'Kata sandi minimal 8 karakter.',
             'password.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
@@ -73,14 +85,28 @@ class UserController extends Controller
 
     public function update(Request $request, User $user)
     {
+        $request->merge(['username' => trim((string) $request->input('username', ''))]);
+
         $validated = $request->validate([
             'name' => 'required|string|max:160',
-            'username' => 'required|string|alpha_dash|max:60|unique:users,username,' . $user->id,
+            'username' => [
+                'required',
+                'string',
+                'alpha_dash',
+                'max:60',
+                function (string $attribute, mixed $value, \Closure $fail) use ($user) {
+                    $exists = User::whereRaw('LOWER(username) = ?', [mb_strtolower((string) $value)])
+                        ->where('id', '!=', $user->id)
+                        ->exists();
+                    if ($exists) {
+                        $fail('Username sudah terdaftar (tidak membedakan huruf besar/kecil).');
+                    }
+                },
+            ],
             'role' => 'required|in:sales,admin',
             'status' => 'required|in:active,inactive',
             'password' => 'nullable|string|min:8|confirmed',
         ], [
-            'username.unique' => 'Username sudah terdaftar.',
             'password.min' => 'Kata sandi minimal 8 karakter.',
             'password.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
         ]);
@@ -89,6 +115,9 @@ class UserController extends Controller
             return back()->withInput()->with('error', 'Anda tidak dapat menonaktifkan atau mengubah peran akun Admin yang sedang digunakan.');
         }
 
+        $oldStatus = $user->status;
+        $oldRole = $user->role;
+
         $updateData = [
             'name' => $validated['name'],
             'username' => $validated['username'],
@@ -96,14 +125,27 @@ class UserController extends Controller
             'status' => $validated['status'],
         ];
 
-        if (!empty($validated['password'])) {
+        $passwordChanged = !empty($validated['password']);
+        if ($passwordChanged) {
             $updateData['password'] = $validated['password'];
         }
 
         $user->update($updateData);
 
+        // Cabut seluruh token API aktif bila akun dinonaktifkan, peran berubah, atau password diganti
+        $tokensRevoked = false;
+        if ($validated['status'] !== 'active' || $passwordChanged || $validated['role'] !== $oldRole || ($oldStatus !== 'active' && $validated['status'] !== 'active')) {
+            $user->tokens()->delete();
+            $tokensRevoked = true;
+        }
+
+        $message = 'Data akun "' . $user->name . '" berhasil diperbarui.';
+        if ($tokensRevoked) {
+            $message .= ' Sesi login aplikasi sales sebelumnya telah dicabut.';
+        }
+
         return redirect()
             ->route('admin.users.index')
-            ->with('success', 'Data akun "' . $user->name . '" berhasil diperbarui.');
+            ->with('success', $message);
     }
 }

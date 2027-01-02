@@ -347,7 +347,7 @@ class OrderController extends Controller
             $actorName = auth()->user()?->name ?? 'Admin';
             $itemName = $product?->product_name ?? 'Produk';
             $logLine = 'Diskon ' . $itemName . ' diubah ' . $oldPct . '% -> ' . $newPct . '% oleh ' . $actorName
-                . ' pada ' . now()->format('d/m/Y H:i')
+                . ' pada ' . now('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB'
                 . ' (Total Rp ' . number_format($oldOrderTotal, 0, ',', '.')
                 . ' -> Rp ' . number_format($newGrandTotal, 0, ',', '.') . ')';
             if ($overpaymentAmount > 0.01) {
@@ -459,8 +459,8 @@ class OrderController extends Controller
             $remFmt = 'Rp ' . number_format($newRemaining, 0, ',', '.');
 
             $log = $isFullyPaid
-                ? 'Diverifikasi Lunas oleh Admin ' . $payFmt . ' (' . $methodLabel . ') pada ' . now()->format('d/m/Y H:i')
-                : 'Dicatat Cicilan oleh Admin ' . $payFmt . ' (' . $methodLabel . ') pada ' . now()->format('d/m/Y H:i') . ' · Sisa: ' . $remFmt;
+                ? 'Diverifikasi Lunas oleh Admin ' . $payFmt . ' (' . $methodLabel . ') pada ' . now('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB'
+                : 'Dicatat Cicilan oleh Admin ' . $payFmt . ' (' . $methodLabel . ') pada ' . now('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB · Sisa: ' . $remFmt;
 
             if ($noteText !== '') {
                 $log .= ' - ' . $noteText;
@@ -544,8 +544,8 @@ class OrderController extends Controller
             $remFmt = 'Rp ' . number_format($newRemaining, 0, ',', '.');
             $methodLabel = strtoupper($lockedSettlement->method);
             $log = $isFullyPaid
-                ? 'Setoran ' . $payFmt . ' (' . $methodLabel . ') diverifikasi Lunas oleh Admin pada ' . now()->format('d/m/Y H:i')
-                : 'Setoran cicilan ' . $payFmt . ' (' . $methodLabel . ') diverifikasi Admin pada ' . now()->format('d/m/Y H:i') . ' · Sisa: ' . $remFmt;
+                ? 'Setoran ' . $payFmt . ' (' . $methodLabel . ') diverifikasi Lunas oleh Admin pada ' . now('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB'
+                : 'Setoran cicilan ' . $payFmt . ' (' . $methodLabel . ') diverifikasi Admin pada ' . now('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB · Sisa: ' . $remFmt;
             if ($adminNote !== '') {
                 $log .= ' - ' . $adminNote;
             }
@@ -592,7 +592,7 @@ class OrderController extends Controller
             ]);
 
             $payFmt = 'Rp ' . number_format((float) $lockedSettlement->amount, 0, ',', '.');
-            $log = 'Setoran ' . $payFmt . ' (' . strtoupper($lockedSettlement->method) . ') DITOLAK Admin pada ' . now()->format('d/m/Y H:i') . ' - Alasan: ' . $reason;
+            $log = 'Setoran ' . $payFmt . ' (' . strtoupper($lockedSettlement->method) . ') DITOLAK Admin pada ' . now('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB - Alasan: ' . $reason;
             $existing = trim((string) ($order->notes ?? ''));
             $order->update([
                 'notes' => $existing !== '' ? $existing . "\n" . $log : $log,

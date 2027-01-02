@@ -114,6 +114,8 @@ class OrderModel {
   final double totalAmount;
   final double approvedReturnAmount;
   final double approvedReturnDeduction;
+  final double? approvedFinancialReturnTotalOverride;
+  final double? poValueOverride;
   final double? netAmountOverride;
   final int pendingReturnCount;
   final int pendingSettlementCount;
@@ -135,6 +137,8 @@ class OrderModel {
     required this.totalAmount,
     this.approvedReturnAmount = 0.0,
     this.approvedReturnDeduction = 0.0,
+    this.approvedFinancialReturnTotalOverride,
+    this.poValueOverride,
     this.netAmountOverride,
     this.pendingReturnCount = 0,
     this.pendingSettlementCount = 0,
@@ -159,6 +163,16 @@ class OrderModel {
       return netAmountOverride!.clamp(0.0, totalAmount).toDouble();
     }
     return (totalAmount - approvedReturnDeduction).clamp(0.0, totalAmount).toDouble();
+  }
+
+  /// Nilai PO bersih yang selaras dengan Web Admin (total dikurangi deduct_bill, refund_cash, & refund_transfer).
+  double get poValue {
+    if (poValueOverride != null) {
+      return poValueOverride!.clamp(0.0, totalAmount).toDouble();
+    }
+    final financialReturns =
+        approvedFinancialReturnTotalOverride ?? approvedReturnDeduction;
+    return (totalAmount - financialReturns).clamp(0.0, totalAmount).toDouble();
   }
 
   double get paidAmount {
@@ -213,6 +227,12 @@ class OrderModel {
       approvedReturnDeduction: (json['approved_return_deduction'] is num)
           ? (json['approved_return_deduction'] as num).toDouble()
           : (double.tryParse(json['approved_return_deduction']?.toString() ?? '0.0') ?? 0.0),
+      approvedFinancialReturnTotalOverride: (json['approved_financial_return_total'] is num)
+          ? (json['approved_financial_return_total'] as num).toDouble()
+          : double.tryParse(json['approved_financial_return_total']?.toString() ?? ''),
+      poValueOverride: (json['po_value'] is num)
+          ? (json['po_value'] as num).toDouble()
+          : double.tryParse(json['po_value']?.toString() ?? ''),
       netAmountOverride: (json['net_amount'] is num)
           ? (json['net_amount'] as num).toDouble()
           : double.tryParse(json['net_amount']?.toString() ?? ''),
