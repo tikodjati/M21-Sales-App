@@ -141,6 +141,9 @@
         @if (session('success'))
           <div class="alert alert-success" role="status">{{ session('success') }}</div>
         @endif
+        @if (session('warning'))
+          <div class="alert" role="status" style="background:var(--status-warning-bg, #FEF3C7); color:var(--status-warning-text, #92400E); border:1px solid var(--status-warning-border, #F59E0B);">{{ session('warning') }}</div>
+        @endif
         @if (session('error'))
           <div class="alert alert-danger" role="alert">{{ session('error') }}</div>
         @endif

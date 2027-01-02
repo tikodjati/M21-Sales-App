@@ -53,25 +53,29 @@
                     <div class="text-muted" style="font-size:12px;">@ Rp {{ number_format($item->unit_price, 0, ',', '.') }}</div>
                   </td>
                   <td>
+                    @php
+                      $unitLimit = $item->product?->limitPriceForUnit($item->unit);
+                      $maxDiscPct = $item->product?->maxDiscountPercentForUnit($item->unit, (float) $item->unit_price);
+                      $netUnitPrice = $item->quantity > 0 ? ((float) $item->subtotal / $item->quantity) : (float) $item->unit_price;
+                    @endphp
                     @if ($order->order_status !== 'cancelled')
-                      <form method="POST" action="{{ route('admin.orders.discount', [$order, $item]) }}" style="display:flex; align-items:center; gap:6px;">
+                      <form method="POST" action="{{ route('admin.orders.discount', [$order, $item]) }}" style="display:grid; gap:6px; max-width:210px;">
                         @csrf
-                        <label for="disc-{{ $item->id }}" class="sr-only">Persentase diskon {{ $item->product?->product_name ?? 'item' }}</label>
-                        <input id="disc-{{ $item->id }}" type="number" name="discount_percentage" min="0" max="100" step="0.5"
-                          value="{{ rtrim(rtrim(number_format($item->discount_percentage, 2, '.', ''), '0'), '.') }}"
-                          class="input tabular" style="width:76px; min-height:32px; padding:4px 8px;">
-                        <button type="submit" class="btn btn-outline btn-sm">Simpan</button>
+                        <div style="display:flex; align-items:center; gap:6px;">
+                          <label for="disc-{{ $item->id }}" class="sr-only">Persentase diskon {{ $item->product?->product_name ?? 'item' }}</label>
+                          <input id="disc-{{ $item->id }}" type="number" name="discount_percentage" min="0" max="{{ $maxDiscPct !== null ? $maxDiscPct : 100 }}" step="0.5"
+                            value="{{ rtrim(rtrim(number_format($item->discount_percentage, 2, '.', ''), '0'), '.') }}"
+                            class="input tabular" style="width:76px; min-height:32px; padding:4px 8px;">
+                          <button type="submit" class="btn btn-outline btn-sm">Simpan</button>
+                        </div>
+                        <input type="text" name="reason" maxlength="255" placeholder="Alasan perubahan (opsional)"
+                          class="input" style="min-height:28px; padding:3px 8px; font-size:11.5px;">
                       </form>
                       @if ((float)$item->discount_amount > 0)
                         <div class="text-muted tabular" style="font-size:11.5px; margin-top:4px;">
                           Potongan Rp {{ number_format($item->discount_amount, 0, ',', '.') }}
                         </div>
                       @endif
-                      @php
-                        $unitLimit = $item->product?->limitPriceForUnit($item->unit);
-                        $maxDiscPct = $item->product?->maxDiscountPercentForUnit($item->unit, (float) $item->unit_price);
-                        $netUnitPrice = $item->quantity > 0 ? ((float) $item->subtotal / $item->quantity) : (float) $item->unit_price;
-                      @endphp
                       @if ($unitLimit !== null)
                         <div class="text-muted tabular" style="font-size:11.5px; margin-top:3px;">
                           Limit: Rp {{ number_format($unitLimit, 0, ',', '.') }}/{{ strtoupper($item->unit) }}
@@ -116,6 +120,56 @@
           @endif
         </div>
       </section>
+
+      @if ($order->discountLogs->isNotEmpty())
+        <section class="card card-flush">
+          <header class="card-header">
+            <h2 class="card-title">Riwayat Perubahan Diskon</h2>
+            <span class="badge tabular">{{ $order->discountLogs->count() }} log</span>
+          </header>
+          <div class="table-scroll" role="region" aria-label="Riwayat perubahan diskon" tabindex="0">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Waktu &amp; Admin</th>
+                  <th scope="col">Item</th>
+                  <th scope="col" class="text-right">Perubahan Diskon</th>
+                  <th scope="col" class="text-right">Total Nota</th>
+                  <th scope="col">Catatan</th>
+                </tr>
+              </thead>
+              <tbody>
+                @foreach ($order->discountLogs as $dlog)
+                  <tr>
+                    <td>
+                      <div class="fw-600" style="color:var(--text-primary); font-size:12.5px;">{{ $dlog->user?->name ?? 'Admin' }}</div>
+                      <div class="text-muted tabular" style="font-size:11.5px;">{{ $dlog->created_at?->format('d M Y, H:i') }}</div>
+                    </td>
+                    <td style="font-size:12.5px;">{{ $dlog->orderItem?->product?->product_name ?? 'Item' }}</td>
+                    <td class="text-right tabular" style="font-size:12.5px;">
+                      {{ rtrim(rtrim(number_format($dlog->old_discount_percentage, 2, '.', ''), '0'), '.') }}% &rarr;
+                      <strong>{{ rtrim(rtrim(number_format($dlog->new_discount_percentage, 2, '.', ''), '0'), '.') }}%</strong>
+                      @if ($dlog->limit_price !== null)
+                        <div class="text-muted" style="font-size:11px;">Limit Rp {{ number_format($dlog->limit_price, 0, ',', '.') }}</div>
+                      @endif
+                    </td>
+                    <td class="text-right tabular" style="font-size:12.5px;">
+                      Rp {{ number_format($dlog->old_order_total, 0, ',', '.') }} &rarr;
+                      <strong>Rp {{ number_format($dlog->new_order_total, 0, ',', '.') }}</strong>
+                      @if ($dlog->overpayment_amount > 0.01)
+                        <div style="font-size:11px; color:var(--status-warning-text); font-weight:600;">
+                          Kelebihan Rp {{ number_format($dlog->overpayment_amount, 0, ',', '.') }}
+                        </div>
+                      @endif
+                    </td>
+                    <td class="text-muted" style="font-size:12px;">{{ $dlog->reason ?: '-' }}</td>
+                  </tr>
+                @endforeach
+              </tbody>
+            </table>
+          </div>
+        </section>
+      @endif
 
       @if ($order->returns->isNotEmpty() || $order->order_status !== 'cancelled')
         <section class="card card-flush">
@@ -322,12 +376,17 @@
           @endif
           <div style="display:flex; justify-content:space-between;">
             <span class="text-muted">Sudah Terbayar</span>
-            <span class="tabular fw-600" style="color:var(--status-success-text);">Rp {{ number_format($paid, 0, ',', '.') }}</span>
+            <span class="tabular fw-600" style="color:var(--status-success-text);">Rp {{ number_format(($overpaymentAmount ?? 0) > 0.01 ? (float) ($payment?->paid_amount ?? $paid) : $paid, 0, ',', '.') }}</span>
           </div>
           <div style="display:flex; justify-content:space-between;">
             <span class="text-muted">Sisa Tagihan</span>
             <span class="tabular fw-600" style="color:{{ $remaining > 0 ? 'var(--status-danger-text)' : 'var(--status-success-text)' }};">Rp {{ number_format($remaining, 0, ',', '.') }}</span>
           </div>
+          @if (($overpaymentAmount ?? 0) > 0.01)
+            <div style="margin-top:6px; padding:8px 10px; border-radius:var(--radius-sm, 6px); background:var(--status-warning-bg, #FEF3C7); color:var(--status-warning-text, #92400E); font-size:12px; font-weight:600;">
+              Kelebihan Bayar: Rp {{ number_format($overpaymentAmount, 0, ',', '.') }} (perlu pengembalian dana atau kredit toko).
+            </div>
+          @endif
         </div>
 
         <div class="progress-track" role="progressbar" aria-valuenow="{{ $pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Progres pelunasan {{ $pct }} persen" style="margin-bottom:16px;">

@@ -58,6 +58,21 @@ class Order extends Model
         return $this->hasMany(PaymentSettlement::class)->latest();
     }
 
+    public function discountLogs()
+    {
+        return $this->hasMany(OrderDiscountLog::class)->latest();
+    }
+
+    public function overpaymentAmount(): float
+    {
+        $payment = $this->payment;
+        if (!$payment) {
+            return 0.0;
+        }
+        $rawPaid = (float) ($payment->paid_amount ?? 0);
+        return max(0.0, round($rawPaid - $this->netAmount(), 2));
+    }
+
     public function pendingSettlementCount(): int
     {
         if ($this->relationLoaded('settlements')) {

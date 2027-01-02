@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Models\OrderDiscountLog;
 use App\Models\OrderItem;
 use App\Models\PaymentSettlement;
 use App\Models\User;
@@ -157,13 +158,26 @@ class OrderController extends Controller
 
     public function show(Order $order)
     {
-        $order->load(['store', 'user', 'payment', 'items.product', 'returns.items.product', 'returns.user', 'returns.approver', 'settlements.user', 'settlements.verifier']);
+        $order->load([
+            'store',
+            'user',
+            'payment',
+            'items.product',
+            'returns.items.product',
+            'returns.user',
+            'returns.approver',
+            'settlements.user',
+            'settlements.verifier',
+            'discountLogs.user',
+            'discountLogs.orderItem.product',
+        ]);
 
         $approvedDeduction = $order->approvedReturnDeduction();
         $approvedReturnTotal = $order->approvedReturnTotal();
         $netTotal = $order->netAmount();
         $paid = $order->effectivePaidAmount();
         $remaining = $order->remainingAmount();
+        $overpaymentAmount = $order->overpaymentAmount();
         $isOverdue = $order->isOverdue();
         $pendingReturnsCount = $order->pendingReturnCount();
         $pendingSettlementsCount = $order->pendingSettlementCount();
@@ -175,6 +189,7 @@ class OrderController extends Controller
             'netTotal',
             'paid',
             'remaining',
+            'overpaymentAmount',
             'isOverdue',
             'pendingReturnsCount',
             'pendingSettlementsCount'
@@ -215,48 +230,153 @@ class OrderController extends Controller
             abort(404);
         }
 
-        if ($order->order_status === 'cancelled') {
-            return back()->with('error', 'Tidak dapat mengubah diskon pada pesanan yang sudah dibatalkan.');
-        }
-
         $validated = $request->validate([
             'discount_percentage' => 'required|numeric|min:0|max:100',
+            'reason' => 'nullable|string|max:255',
         ], [
             'discount_percentage.required' => 'Persentase diskon wajib diisi.',
             'discount_percentage.min' => 'Persentase diskon minimal 0%.',
             'discount_percentage.max' => 'Persentase diskon maksimal 100%.',
         ]);
 
-        DB::transaction(function () use ($order, $item, $validated) {
-            $pct = round((float) $validated['discount_percentage'], 2);
-            $rawSubtotal = (float) $item->unit_price * (int) $item->quantity;
-            $discountAmount = round($rawSubtotal * ($pct / 100), 2);
-            $newSubtotal = max(0.0, $rawSubtotal - $discountAmount);
+        $result = DB::transaction(function () use ($order, $item, $validated) {
+            $lockedOrder = Order::lockForUpdate()->findOrFail($order->id);
+            $lockedItem = OrderItem::with('product')->lockForUpdate()->findOrFail($item->id);
 
-            $item->update([
-                'discount_percentage' => $pct,
-                'discount_amount' => $discountAmount,
+            if ((int) $lockedItem->order_id !== (int) $lockedOrder->id) {
+                return ['type' => 'error', 'message' => 'Item tidak sesuai dengan pesanan ini.'];
+            }
+
+            if ($lockedOrder->order_status === 'cancelled') {
+                return ['type' => 'error', 'message' => 'Tidak dapat mengubah diskon pada pesanan yang sudah dibatalkan.'];
+            }
+
+            $qty = (int) $lockedItem->quantity;
+            $unitPrice = (float) $lockedItem->unit_price;
+            $oldPct = (float) $lockedItem->discount_percentage;
+            $newPct = round((float) $validated['discount_percentage'], 2);
+
+            if (abs($newPct - $oldPct) < 0.001) {
+                return ['type' => 'success', 'message' => 'Persentase diskon tidak berubah.'];
+            }
+
+            $rawSubtotal = $unitPrice * $qty;
+            $newDiscountAmount = round($rawSubtotal * ($newPct / 100), 2);
+            $newSubtotal = max(0.0, round($rawSubtotal - $newDiscountAmount, 2));
+            $netUnitPrice = $qty > 0 ? ($newSubtotal / $qty) : $unitPrice;
+
+            // Blokir diskon yang menurunkan harga satuan bersih di bawah limit_price produk
+            $product = $lockedItem->product;
+            $unitLimit = $product?->limitPriceForUnit($lockedItem->unit);
+            if ($unitLimit !== null && $netUnitPrice + 0.01 < $unitLimit) {
+                $maxPct = $product->maxDiscountPercentForUnit($lockedItem->unit, $unitPrice);
+                $limitFmt = 'Rp ' . number_format($unitLimit, 0, ',', '.');
+                $unitLabel = strtoupper($lockedItem->unit);
+                $netFmt = 'Rp ' . number_format($netUnitPrice, 0, ',', '.');
+                $maxText = $maxPct !== null ? ' (maksimal ' . $maxPct . '%)' : '';
+
+                return [
+                    'type' => 'error',
+                    'message' => 'Diskon ditolak: harga bersih ' . $netFmt . '/' . $unitLabel
+                        . ' di bawah batas harga minimum ' . $limitFmt . '/' . $unitLabel . $maxText . '.',
+                ];
+            }
+
+            $oldOrderTotal = (float) $lockedOrder->total_amount;
+            $oldDiscountAmount = (float) $lockedItem->discount_amount;
+            $oldSubtotal = (float) $lockedItem->subtotal;
+
+            $otherSubtotal = (float) OrderItem::where('order_id', $lockedOrder->id)
+                ->where('id', '!=', $lockedItem->id)
+                ->sum('subtotal');
+            $newGrandTotal = round($otherSubtotal + $newSubtotal, 2);
+
+            $approvedDeduction = $lockedOrder->approvedReturnDeduction();
+            if ($newGrandTotal + 0.01 < $approvedDeduction) {
+                return [
+                    'type' => 'error',
+                    'message' => 'Diskon ditolak: total nota baru (Rp ' . number_format($newGrandTotal, 0, ',', '.')
+                        . ') lebih kecil dari potongan retur disetujui (Rp ' . number_format($approvedDeduction, 0, ',', '.') . ').',
+                ];
+            }
+
+            $newNetTotal = max(0.0, round($newGrandTotal - $approvedDeduction, 2));
+
+            $lockedItem->update([
+                'discount_percentage' => $newPct,
+                'discount_amount' => $newDiscountAmount,
                 'subtotal' => $newSubtotal,
             ]);
 
-            $newGrandTotal = (float) $order->items()->sum('subtotal');
-            $order->update(['total_amount' => $newGrandTotal]);
-            $order->unsetRelation('returns');
-            $newNetTotal = $order->netAmount();
+            $lockedOrder->update(['total_amount' => $newGrandTotal]);
 
-            $payment = $order->payment;
+            // Pertahankan paid_amount aktual agar kelebihan bayar tidak hilang tertimpa!
+            $payment = \App\Models\Payment::where('order_id', $lockedOrder->id)->lockForUpdate()->first();
+            $overpaymentAmount = 0.0;
             if ($payment) {
-                $paid = (float) ($payment->paid_amount ?? 0);
-                if ($payment->payment_status === 'paid' || $paid >= $newNetTotal) {
-                    $payment->update([
-                        'paid_amount' => $newNetTotal,
-                        'payment_status' => 'paid',
-                    ]);
+                $rawPaid = (float) ($payment->paid_amount ?? 0);
+                if ($rawPaid > $newNetTotal + 0.01) {
+                    $overpaymentAmount = round($rawPaid - $newNetTotal, 2);
+                    if ($payment->payment_status !== 'paid') {
+                        $payment->update(['payment_status' => 'paid']);
+                    }
+                } elseif ($newNetTotal <= 0.01 || ($rawPaid + 0.01 >= $newNetTotal && $payment->payment_status !== 'paid')) {
+                    $payment->update(['payment_status' => 'paid']);
                 }
             }
+
+            $reason = trim((string) ($validated['reason'] ?? ''));
+            OrderDiscountLog::create([
+                'order_id' => $lockedOrder->id,
+                'order_item_id' => $lockedItem->id,
+                'user_id' => auth()->id(),
+                'old_discount_percentage' => $oldPct,
+                'new_discount_percentage' => $newPct,
+                'old_discount_amount' => $oldDiscountAmount,
+                'new_discount_amount' => $newDiscountAmount,
+                'old_subtotal' => $oldSubtotal,
+                'new_subtotal' => $newSubtotal,
+                'old_order_total' => $oldOrderTotal,
+                'new_order_total' => $newGrandTotal,
+                'unit_price' => $unitPrice,
+                'limit_price' => $unitLimit,
+                'overpayment_amount' => $overpaymentAmount,
+                'reason' => $reason !== '' ? $reason : null,
+            ]);
+
+            $actorName = auth()->user()?->name ?? 'Admin';
+            $itemName = $product?->product_name ?? 'Produk';
+            $logLine = 'Diskon ' . $itemName . ' diubah ' . $oldPct . '% -> ' . $newPct . '% oleh ' . $actorName
+                . ' pada ' . now()->format('d/m/Y H:i')
+                . ' (Total Rp ' . number_format($oldOrderTotal, 0, ',', '.')
+                . ' -> Rp ' . number_format($newGrandTotal, 0, ',', '.') . ')';
+            if ($overpaymentAmount > 0.01) {
+                $logLine .= ' - KELEBIHAN BAYAR Rp ' . number_format($overpaymentAmount, 0, ',', '.') . ' perlu dikembalikan/kredit toko';
+            }
+            if ($reason !== '') {
+                $logLine .= ' - Alasan: ' . $reason;
+            }
+            $existingNotes = trim((string) ($lockedOrder->notes ?? ''));
+            $lockedOrder->update([
+                'notes' => $existingNotes !== '' ? $existingNotes . "\n" . $logLine : $logLine,
+            ]);
+
+            if ($overpaymentAmount > 0.01) {
+                return [
+                    'type' => 'warning',
+                    'message' => 'Diskon diterapkan. Perhatian: terdapat kelebihan bayar Rp '
+                        . number_format($overpaymentAmount, 0, ',', '.')
+                        . ' (nominal pembayaran asli tetap tersimpan untuk rekonsiliasi/refund).',
+                ];
+            }
+
+            return [
+                'type' => 'success',
+                'message' => 'Diskon item berhasil diterapkan dan dicatat dalam riwayat audit.',
+            ];
         });
 
-        return back()->with('success', 'Diskon item berhasil diterapkan dan total pesanan diperbarui.');
+        return back()->with($result['type'], $result['message']);
     }
 
     public function recordPayment(Request $request, Order $order)
