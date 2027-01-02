@@ -114,8 +114,9 @@ class _CreateReturnScreenState extends State<CreateReturnScreen> {
     try {
       final picked = await _picker.pickImage(
         source: source,
-        maxWidth: 1600,
-        imageQuality: 82,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 68,
       );
       if (picked != null && mounted) {
         setState(() => _photoFile = File(picked.path));

@@ -108,12 +108,6 @@ class OrderReturn extends Model
 
     public function resolvedPhotoUrl(): ?string
     {
-        if (!$this->photo_url) {
-            return null;
-        }
-        if (str_starts_with($this->photo_url, 'data:') || str_starts_with($this->photo_url, 'http')) {
-            return $this->photo_url;
-        }
-        return url('storage/' . $this->photo_url);
+        return app(\App\Services\MediaStorageService::class)->resolveUrl($this->photo_url);
     }
 }

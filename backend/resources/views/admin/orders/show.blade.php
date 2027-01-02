@@ -184,9 +184,7 @@
 
       @if ($order->payment?->proof_of_transfer_url)
         @php
-          $proofSrc = (str_starts_with($order->payment->proof_of_transfer_url, 'data:') || str_starts_with($order->payment->proof_of_transfer_url, 'http'))
-            ? $order->payment->proof_of_transfer_url
-            : asset('storage/' . $order->payment->proof_of_transfer_url);
+          $proofSrc = app(\App\Services\MediaStorageService::class)->resolveUrl($order->payment->proof_of_transfer_url);
         @endphp
         <section class="card">
           <h2 class="card-title" style="margin-bottom:12px;">Bukti Transfer Bank BRI</h2>

@@ -385,11 +385,6 @@ class OrderReturnService
 
     private function storePhoto(UploadedFile $uploadedFile): string
     {
-        if (getenv('VERCEL') || env('VERCEL')) {
-            $mime = $uploadedFile->getMimeType() ?: 'image/jpeg';
-            $raw = file_get_contents($uploadedFile->getRealPath());
-            return 'data:' . $mime . ';base64,' . base64_encode($raw ?: '');
-        }
-        return $uploadedFile->store('returns', 'public');
+        return app(MediaStorageService::class)->storeUploadedFile($uploadedFile, 'returns');
     }
 }

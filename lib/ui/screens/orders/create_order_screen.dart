@@ -168,7 +168,8 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       final XFile? file = await _picker.pickImage(
         source: source,
         maxWidth: 1024,
-        imageQuality: 80,
+        maxHeight: 1024,
+        imageQuality: 68,
       );
       if (file != null && mounted) {
         setState(() {

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Store;
 use App\Models\Visit;
+use App\Services\MediaStorageService;
 use App\Services\SalesTimelineService;
 use App\Services\StoreProductHistoryService;
 use App\Services\StoreProductRecommendationService;
@@ -83,7 +84,8 @@ class StoreController extends Controller
                     'checked_in_today' => $checkedInToday,
                     'today_visit_count' => $storeVisits ? $storeVisits->count() : 0,
                     'last_checkin_today_at' => $latestVisit?->checkin_time?->toISOString(),
-                    'store_image_url' => $this->resolveImageUrl($store->store_image_url),
+                    'has_store_image' => !empty($store->store_image_url),
+                    'store_image_url' => $this->resolveImageUrl($store->store_image_url, omitLegacyBase64: true),
                     'is_my_store' => $isMine,
                     'created_at' => $store->created_at,
                 ];
@@ -119,14 +121,10 @@ class StoreController extends Controller
 
         $imagePath = null;
         if ($request->hasFile('store_image')) {
-            $file = $request->file('store_image');
-            if (getenv('VERCEL') || env('VERCEL')) {
-                $mime = $file->getMimeType() ?: 'image/jpeg';
-                $raw = file_get_contents($file->getRealPath());
-                $imagePath = 'data:' . $mime . ';base64,' . base64_encode($raw ?: '');
-            } else {
-                $imagePath = $file->store('stores', 'public');
-            }
+            $imagePath = app(MediaStorageService::class)->storeUploadedFile(
+                $request->file('store_image'),
+                'stores'
+            );
         }
 
         $normalizedSchedule = $scheduleService->normalizeSchedule($validated['visit_schedule'] ?? null)
@@ -180,6 +178,7 @@ class StoreController extends Controller
                 'maps_url' => $store->maps_url,
                 'visit_schedule' => $store->visit_schedule,
                 'is_scheduled_today' => $scheduleService->isScheduledToday($store->visit_schedule),
+                'has_store_image' => !empty($store->store_image_url),
                 'store_image_url' => $this->resolveImageUrl($store->store_image_url),
                 'is_my_store' => true,
             ],
@@ -215,6 +214,7 @@ class StoreController extends Controller
                 'maps_url' => $store->maps_url,
                 'visit_schedule' => $store->visit_schedule,
                 'is_scheduled_today' => $scheduleService->isScheduledToday($store->visit_schedule),
+                'has_store_image' => !empty($store->store_image_url),
                 'store_image_url' => $this->resolveImageUrl($store->store_image_url),
                 'is_my_store' => $isMine,
             ],
@@ -285,15 +285,9 @@ class StoreController extends Controller
         ]);
     }
 
-    private function resolveImageUrl(?string $value): ?string
+    private function resolveImageUrl(?string $value, bool $omitLegacyBase64 = false): ?string
     {
-        if (!$value) {
-            return null;
-        }
-        if (str_starts_with($value, 'data:') || str_starts_with($value, 'http')) {
-            return $value;
-        }
-        return url('storage/' . $value);
+        return app(MediaStorageService::class)->resolveUrl($value, $omitLegacyBase64);
     }
 
     private function maskPhoneNumber(?string $phone): string

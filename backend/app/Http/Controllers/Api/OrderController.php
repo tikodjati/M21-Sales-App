@@ -9,6 +9,7 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Store;
 use App\Models\Visit;
+use App\Services\MediaStorageService;
 use App\Services\SalesTimelineService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -67,11 +68,7 @@ class OrderController extends Controller
                     'remaining_amount' => $remainingAmount,
                     'due_date' => $payment->due_date?->format('Y-m-d'),
                     'bank_account_destination' => $payment->bank_account_destination,
-                    'proof_of_transfer_url' => $payment->proof_of_transfer_url
-                        ? (str_starts_with($payment->proof_of_transfer_url, 'data:') || str_starts_with($payment->proof_of_transfer_url, 'http')
-                            ? $payment->proof_of_transfer_url
-                            : url('storage/' . $payment->proof_of_transfer_url))
-                        : null,
+                    'proof_of_transfer_url' => app(MediaStorageService::class)->resolveUrl($payment->proof_of_transfer_url),
                     'is_overdue' => $isOverdue,
                 ] : null,
                 'items' => $order->items->map(function ($item) use ($order) {
@@ -462,11 +459,6 @@ class OrderController extends Controller
 
     private function storeProofImage($uploadedFile): string
     {
-        if (getenv('VERCEL') || env('VERCEL')) {
-            $mime = $uploadedFile->getMimeType() ?: 'image/jpeg';
-            $raw = file_get_contents($uploadedFile->getRealPath());
-            return 'data:' . $mime . ';base64,' . base64_encode($raw ?: '');
-        }
-        return $uploadedFile->store('proofs', 'public');
+        return app(MediaStorageService::class)->storeUploadedFile($uploadedFile, 'proofs');
     }
 }

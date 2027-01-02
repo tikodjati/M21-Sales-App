@@ -1276,7 +1276,8 @@ class _SettlePaymentDialogState extends State<_SettlePaymentDialog> {
                     final picked = await widget.picker.pickImage(
                       source: ImageSource.camera,
                       maxWidth: 1024,
-                      imageQuality: 80,
+                      maxHeight: 1024,
+                      imageQuality: 68,
                     );
                     if (picked != null && mounted) {
                       setState(() => _proofImage = File(picked.path));

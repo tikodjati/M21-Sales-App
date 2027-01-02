@@ -198,7 +198,7 @@ class _AddStoreScreenState extends State<AddStoreScreen> {
         source: source,
         maxWidth: 1024,
         maxHeight: 1024,
-        imageQuality: 80,
+        imageQuality: 68,
       );
       if (pickedFile != null && mounted) {
         setState(() {
