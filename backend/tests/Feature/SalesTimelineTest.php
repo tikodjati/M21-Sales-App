@@ -170,11 +170,12 @@ class SalesTimelineTest extends TestCase
         ])->assertStatus(201);
         $orderId = $order->json('order_id');
 
-        // Pelunasan sebagian (cicilan)
+        // Pengajuan setoran sebagian (cicilan) -> menunggu verifikasi Admin (tetap tercatat di linimasa)
         $this->postJson("/api/orders/{$orderId}/mark-paid", [
             'paid_amount' => 100000,
             'settlement_method' => 'cash',
-        ])->assertOk();
+        ])->assertCreated()
+            ->assertJsonPath('status', 'pending');
 
         // Daftar toko baru
         $this->postJson('/api/stores', [

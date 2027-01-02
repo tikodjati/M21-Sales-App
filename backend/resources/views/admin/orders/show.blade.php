@@ -182,6 +182,66 @@
         </section>
       @endif
 
+      @if ($order->settlements->isNotEmpty())
+        <section class="card card-flush">
+          <header class="card-header">
+            <h2 class="card-title">Pengajuan &amp; Riwayat Setoran</h2>
+            @if ($pendingSettlementsCount > 0)
+              <span class="badge badge-warning tabular">{{ $pendingSettlementsCount }} menunggu verifikasi</span>
+            @endif
+          </header>
+          <div style="display:grid; gap:12px; padding:14px 18px;">
+            @foreach ($order->settlements as $st)
+              <div style="padding:12px; border:1px solid var(--border-default); border-radius:var(--radius-md); background:var(--surface-page);">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <div>
+                    <span class="fw-600 tabular" style="color:var(--text-primary); font-size:14px;">Rp {{ number_format($st->amount, 0, ',', '.') }}</span>
+                    <span class="badge" style="margin-left:4px;">{{ $st->methodLabel() }}</span>
+                  </div>
+                  @if ($st->status === 'approved')
+                    <span class="badge badge-success">Terverifikasi</span>
+                  @elseif ($st->status === 'rejected')
+                    <span class="badge badge-danger">Ditolak</span>
+                  @else
+                    <span class="badge badge-warning">Menunggu Verifikasi</span>
+                  @endif
+                </div>
+                <div class="text-muted tabular" style="font-size:12px; margin-top:4px;">
+                  Oleh {{ $st->user?->name ?? 'User' }} &middot; {{ $st->created_at?->format('d M Y, H:i') }}
+                  @if ($st->note)
+                    &middot; {{ $st->note }}
+                  @endif
+                </div>
+                @if ($st->admin_note)
+                  <div style="font-size:12px; margin-top:4px; color:var(--text-primary);">
+                    Catatan Admin: {{ $st->admin_note }}
+                  </div>
+                @endif
+                @if ($st->resolvedProofUrl())
+                  <div style="margin-top:8px;">
+                    <img src="{{ $st->resolvedProofUrl() }}" alt="Bukti setoran {{ $st->id }}" class="proof-preview" style="max-height:220px;">
+                  </div>
+                @endif
+                @if ($st->status === 'pending')
+                  <div style="display:grid; gap:8px; margin-top:10px; padding-top:10px; border-top:1px solid var(--border-default);">
+                    <form method="POST" action="{{ route('admin.orders.verify-settlement', [$order, $st]) }}" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                      @csrf
+                      <input type="text" name="admin_note" class="input" style="flex:1; min-width:180px; min-height:34px;" placeholder="Catatan verifikasi (opsional)">
+                      <button type="submit" class="btn btn-success btn-sm">Verifikasi Terima</button>
+                    </form>
+                    <form method="POST" action="{{ route('admin.orders.reject-settlement', [$order, $st]) }}" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                      @csrf
+                      <input type="text" name="admin_note" class="input" style="flex:1; min-width:180px; min-height:34px;" required placeholder="Alasan penolakan (wajib)">
+                      <button type="submit" class="btn btn-danger-soft btn-sm">Tolak Setoran</button>
+                    </form>
+                  </div>
+                @endif
+              </div>
+            @endforeach
+          </div>
+        </section>
+      @endif
+
       @if ($order->payment?->proof_of_transfer_url)
         @php
           $proofSrc = app(\App\Services\MediaStorageService::class)->resolveUrl($order->payment->proof_of_transfer_url);

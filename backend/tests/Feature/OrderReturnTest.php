@@ -207,14 +207,23 @@ class OrderReturnTest extends TestCase
         $this->assertEquals(300000.0, $freshOrder->netAmount());
         $this->assertEquals(300000.0, $freshOrder->remainingAmount());
 
-        // 9. Sales melunasi sisa tagihan Rp 300.000 via API -> langsung lunas!
+        // 9. Sales mengajukan pelunasan sisa tagihan Rp 300.000 via API -> wajib pending verifikasi Admin
         Sanctum::actingAs($sales1);
-        $this->postJson('/api/orders/' . $order->id . '/mark-paid', [
+        $settleRes = $this->postJson('/api/orders/' . $order->id . '/mark-paid', [
             'paid_amount' => 300000,
             'settlement_method' => 'cash',
-        ])->assertOk()
-            ->assertJsonPath('is_fully_paid', true)
-            ->assertJsonPath('remaining_amount', 0);
+        ])->assertCreated()
+            ->assertJsonPath('status', 'pending')
+            ->assertJsonPath('is_fully_paid', false)
+            ->assertJsonPath('remaining_amount', 300000);
+
+        $this->assertSame('pending', $order->payment->fresh()->payment_status);
+        $this->assertEquals(0.0, (float) $order->payment->fresh()->paid_amount);
+
+        // Admin memverifikasi setoran -> barulah tagihan menjadi lunas!
+        $this->actingAs($admin)
+            ->post('/admin/orders/' . $order->id . '/settlements/' . $settleRes->json('pending_settlement_id') . '/verify')
+            ->assertRedirect();
 
         $this->assertSame('paid', $order->payment->fresh()->payment_status);
         $this->assertEquals(300000.0, (float) $order->payment->fresh()->paid_amount);

@@ -1300,7 +1300,7 @@ void main() {
           'order_id': 3,
           'payment_method': 'tempo',
           'payment_status': 'pending',
-          'due_date': '2026-12-30',
+          'due_date': '${DateTime.now().add(const Duration(days: 7)).year.toString().padLeft(4, '0')}-${DateTime.now().add(const Duration(days: 7)).month.toString().padLeft(2, '0')}-${DateTime.now().add(const Duration(days: 7)).day.toString().padLeft(2, '0')}',
           'is_overdue': false,
         },
         'items': [],
@@ -1378,11 +1378,11 @@ void main() {
       find.text('Nominal di bawah 10% sisa tagihan. Pastikan jumlah angka nol sudah benar.'),
       findsNothing,
     );
-    expect(find.text('Sisa hutang setelah cicilan: Rp 540.000'), findsOneWidget);
+    expect(find.text('Setoran menunggu verifikasi Admin. Sisa tagihan setelah disetujui: Rp 540.000'), findsOneWidget);
 
     // Uji dialog konfirmasi tahap 2: Periksa Ulang kembali ke form tanpa menyimpan
     await tester.tap(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('Simpan Cicilan')),
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('Ajukan Cicilan')),
     );
     await tester.pumpAndSettle();
     expect(find.text('Pastikan Nominal Benar'), findsOneWidget);
@@ -1391,12 +1391,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Pembayaran & Cicilan'), findsOneWidget);
 
-    // Konfirmasi simpan cicilan
+    // Konfirmasi ajukan cicilan
     await tester.tap(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('Simpan Cicilan')),
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('Ajukan Cicilan')),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ya, Nominal Benar'));
+    await tester.tap(find.text('Ya, Ajukan Setoran'));
     await tester.pumpAndSettle();
 
     // Setelah dicicil Rp 500.000, tagihan masih overdue dengan sisa Rp 540.000
@@ -1418,20 +1418,21 @@ void main() {
     expect(find.text('Sisa Tagihan Saat Ini'), findsOneWidget);
     expect(find.text('540.000'), findsOneWidget);
     expect(find.text('Terbilang: Lima ratus empat puluh ribu rupiah'), findsOneWidget);
-    expect(find.text('Tagihan akan berstatus LUNAS (Sisa Rp 0).'), findsOneWidget);
+    expect(find.text('Setoran menunggu verifikasi Admin sebelum piutang berkurang atau berstatus LUNAS.'), findsOneWidget);
     await tester.ensureVisible(find.text('Transfer BRI'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Transfer BRI'));
     await tester.pumpAndSettle();
-    expect(find.text('Unggah Bukti Transfer (Opsional)'), findsOneWidget);
+    expect(find.text('Unggah Bukti Transfer (Wajib)'), findsOneWidget);
+    expect(find.text('Wajib melampirkan foto bukti transfer BRI.'), findsOneWidget);
     await tester.tap(find.text('Tunai (Cash)'));
     await tester.pumpAndSettle();
     await tester.tap(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('Tandai Lunas')),
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('Ajukan Pelunasan')),
     );
     await tester.pumpAndSettle();
     expect(find.text('Pastikan Nominal Benar'), findsOneWidget);
-    await tester.tap(find.text('Ya, Nominal Benar'));
+    await tester.tap(find.text('Ya, Ajukan Setoran'));
     await tester.pumpAndSettle();
 
     // Hapus filter pencarian agar sisa tagihan terlihat
@@ -1454,10 +1455,10 @@ void main() {
     await tester.tap(find.text('Bayar / Cicil'));
     await tester.pumpAndSettle();
     await tester.tap(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('Tandai Lunas')),
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('Ajukan Pelunasan')),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ya, Nominal Benar'));
+    await tester.tap(find.text('Ya, Ajukan Setoran'));
     await tester.pumpAndSettle();
 
     expect(find.text('Overdue (0)'), findsOneWidget);
@@ -1525,7 +1526,7 @@ void main() {
           'payment_status': 'pending',
           'paid_amount': 0,
           'remaining_amount': 300000,
-          'due_date': '2027-01-01',
+          'due_date': '${DateTime.now().add(const Duration(days: 7)).year.toString().padLeft(4, '0')}-${DateTime.now().add(const Duration(days: 7)).month.toString().padLeft(2, '0')}-${DateTime.now().add(const Duration(days: 7)).day.toString().padLeft(2, '0')}',
           'is_overdue': false,
         },
         'items': [],

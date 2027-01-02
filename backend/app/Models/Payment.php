@@ -28,4 +28,9 @@ class Payment extends Model
     {
         return $this->belongsTo(Order::class);
     }
+
+    public function settlements()
+    {
+        return $this->hasMany(PaymentSettlement::class)->latest();
+    }
 }

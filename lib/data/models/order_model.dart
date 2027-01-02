@@ -116,6 +116,8 @@ class OrderModel {
   final double approvedReturnDeduction;
   final double? netAmountOverride;
   final int pendingReturnCount;
+  final int pendingSettlementCount;
+  final double pendingSettlementAmount;
   final String orderStatus; // 'approved', 'processing', 'completed', 'cancelled'
   final String? notes;
   final DateTime createdAt;
@@ -135,6 +137,8 @@ class OrderModel {
     this.approvedReturnDeduction = 0.0,
     this.netAmountOverride,
     this.pendingReturnCount = 0,
+    this.pendingSettlementCount = 0,
+    this.pendingSettlementAmount = 0.0,
     required this.orderStatus,
     this.notes,
     required this.createdAt,
@@ -144,6 +148,8 @@ class OrderModel {
 
   bool get isCancelled => orderStatus.toLowerCase() == 'cancelled';
   bool get hasReturnDeduction => approvedReturnDeduction > 0.01;
+  bool get hasPendingSettlement =>
+      pendingSettlementCount > 0 || pendingSettlementAmount > 0.01;
   bool get hasActiveReturnActivity =>
       pendingReturnCount > 0 || approvedReturnAmount > 0.01 || approvedReturnDeduction > 0.01;
   bool get hasReturnableItems => items.any((item) => item.returnableQuantity > 0);
@@ -169,6 +175,13 @@ class OrderModel {
       return payment!.remainingAmount!.clamp(0.0, effectiveTotal).toDouble();
     }
     return (effectiveTotal - paidAmount).clamp(0.0, effectiveTotal).toDouble();
+  }
+
+  double get availableToClaimAmount {
+    if (isCancelled || payment?.isPaid == true) return 0.0;
+    return (remainingAmount - pendingSettlementAmount)
+        .clamp(0.0, remainingAmount)
+        .toDouble();
   }
 
   bool get isPartiallyPaid =>
@@ -206,6 +219,12 @@ class OrderModel {
       pendingReturnCount: json['pending_return_count'] is int
           ? json['pending_return_count']
           : (int.tryParse(json['pending_return_count']?.toString() ?? '0') ?? 0),
+      pendingSettlementCount: json['pending_settlement_count'] is int
+          ? json['pending_settlement_count']
+          : (int.tryParse(json['pending_settlement_count']?.toString() ?? '0') ?? 0),
+      pendingSettlementAmount: (json['pending_settlement_amount'] is num)
+          ? (json['pending_settlement_amount'] as num).toDouble()
+          : (double.tryParse(json['pending_settlement_amount']?.toString() ?? '0.0') ?? 0.0),
       orderStatus: json['order_status']?.toString() ?? 'approved',
       notes: json['notes']?.toString(),
       createdAt: json['created_at'] != null

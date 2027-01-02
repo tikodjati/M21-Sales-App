@@ -53,6 +53,27 @@ class Order extends Model
         return $this->hasMany(OrderReturn::class)->latest();
     }
 
+    public function settlements()
+    {
+        return $this->hasMany(PaymentSettlement::class)->latest();
+    }
+
+    public function pendingSettlementCount(): int
+    {
+        if ($this->relationLoaded('settlements')) {
+            return $this->settlements->where('status', 'pending')->count();
+        }
+        return $this->settlements()->where('status', 'pending')->count();
+    }
+
+    public function pendingSettlementAmount(): float
+    {
+        if ($this->relationLoaded('settlements')) {
+            return round((float) $this->settlements->where('status', 'pending')->sum('amount'), 2);
+        }
+        return round((float) $this->settlements()->where('status', 'pending')->sum('amount'), 2);
+    }
+
     /**
      * Total potongan tagihan dari retur yang sudah disetujui (resolution = deduct_bill).
      */

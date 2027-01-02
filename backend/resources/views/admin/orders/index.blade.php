@@ -73,6 +73,7 @@
         'all' => 'Semua',
         'overdue' => 'Overdue',
         'tempo' => 'Tempo Belum Lunas',
+        'settlement_pending' => 'Verifikasi Setoran',
         'transfer_pending' => 'Verifikasi Transfer',
         'discount' => 'Minta Diskon',
         'paid' => 'Lunas',
@@ -144,6 +145,7 @@
                 $isPartial = !$isPaid && $paidAmt > 0 && $remAmt > 0.01;
                 $hasDiscReq = $order->items->contains('is_discount_requested', true);
                 $pendingRetCount = $order->pendingReturnCount();
+                $pendingSettleCount = $order->pendingSettlementCount();
                 $methodText = match ($p?->payment_method ?? 'cash') {
                   'tempo' => 'Tempo',
                   'transfer' => 'Transfer BRI',
@@ -169,8 +171,11 @@
                     <span class="meta-dot" aria-hidden="true">&middot;</span>
                     <span class="tabular">{{ $order->created_at->format('d M Y, H:i') }}</span>
                   </div>
-                  @if ($hasDiscReq || $pendingRetCount > 0 || !empty(trim((string) $order->notes)))
+                  @if ($hasDiscReq || $pendingRetCount > 0 || $pendingSettleCount > 0 || !empty(trim((string) $order->notes)))
                     <div class="prod-meta-row">
+                      @if ($pendingSettleCount > 0)
+                        <span class="badge badge-warning">{{ $pendingSettleCount }} Setoran Menunggu</span>
+                      @endif
                       @if ($pendingRetCount > 0)
                         <span class="badge badge-danger">{{ $pendingRetCount }} Retur Menunggu</span>
                       @endif

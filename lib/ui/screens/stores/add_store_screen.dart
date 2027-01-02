@@ -535,6 +535,7 @@ class _AddStoreScreenState extends State<AddStoreScreen> {
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: _scheduleOptions.contains(_selectedSchedule)
                       ? _selectedSchedule
                       : null,
@@ -543,13 +544,19 @@ class _AddStoreScreenState extends State<AddStoreScreen> {
                     helperText: 'Otomatis masuk jadwal hari ini agar bisa langsung check-in.',
                     prefixIcon: Icon(Icons.event_repeat_outlined),
                   ),
-                  hint: const Text('Otomatis sesuai hari ini'),
+                  hint: const Text(
+                    'Otomatis sesuai hari ini',
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   items: _scheduleOptions.map((code) {
                     final isToday =
                         code == storeProvider.scheduleMeta?.scheduleCode;
                     return DropdownMenuItem<String>(
                       value: code,
-                      child: Text(isToday ? '$code (Hari Ini)' : code),
+                      child: Text(
+                        isToday ? '$code (Hari Ini)' : code,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     );
                   }).toList(),
                   onChanged: (value) {

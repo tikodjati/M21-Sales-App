@@ -360,12 +360,19 @@ class _OrderListScreenState extends State<OrderListScreen> {
                 ),
               ),
               if (!order.isCancelled &&
-                  (order.hasReturnDeduction || order.pendingReturnCount > 0)) ...[
+                  (order.hasReturnDeduction || order.pendingReturnCount > 0 || order.hasPendingSettlement)) ...[
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 6,
                   runSpacing: 4,
                   children: [
+                    if (order.hasPendingSettlement)
+                      StatusTag(
+                        label: 'Verifikasi Setoran ${CurrencyFormatter.format(order.pendingSettlementAmount)}',
+                        icon: Icons.hourglass_top_rounded,
+                        foreground: AppColors.warning,
+                        background: AppColors.warningSurface,
+                      ),
                     if (order.hasReturnDeduction)
                       StatusTag(
                         label: 'Retur -${CurrencyFormatter.format(order.approvedReturnDeduction)}',
@@ -544,7 +551,7 @@ class _OrderListScreenState extends State<OrderListScreen> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  if (!hasReceivedPayment && !order.hasActiveReturnActivity)
+                  if (!hasReceivedPayment && !order.hasActiveReturnActivity && !order.hasPendingSettlement)
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
                         backgroundColor: AppColors.dangerSurface,
@@ -573,7 +580,7 @@ class _OrderListScreenState extends State<OrderListScreen> {
                 ],
               ),
             ),
-            if (hasReceivedPayment || order.hasActiveReturnActivity) ...[
+            if (hasReceivedPayment || order.hasActiveReturnActivity || order.hasPendingSettlement) ...[
               const SizedBox(height: 10),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -587,7 +594,9 @@ class _OrderListScreenState extends State<OrderListScreen> {
                     child: Text(
                       hasReceivedPayment
                           ? 'Pesanan yang sudah dibayar atau dicicil tidak dapat dibatalkan.'
-                          : 'Pesanan yang memiliki pengajuan retur tidak dapat dibatalkan.',
+                          : (order.hasPendingSettlement
+                              ? 'Pesanan yang memiliki pengajuan setoran menunggu verifikasi tidak dapat dibatalkan.'
+                              : 'Pesanan yang memiliki pengajuan retur tidak dapat dibatalkan.'),
                       style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                     ),
                   ),

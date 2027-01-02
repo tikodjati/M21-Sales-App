@@ -381,7 +381,7 @@ class OrderProvider extends ChangeNotifier {
         data: data,
       );
 
-      if (response.statusCode == 200 || response.statusCode == 201) {
+      if (response.statusCode == 200 || response.statusCode == 201 || response.statusCode == 202) {
         _lastSettlementMessage = response.data?['message']?.toString();
         await fetchOrders();
         return true;

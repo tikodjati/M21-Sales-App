@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\PaymentSettlement;
 use App\Models\User;
 use App\Services\VisitScheduleService;
 use Carbon\Carbon;
@@ -34,7 +35,7 @@ class OrderController extends Controller
             }
         }
 
-        $query = Order::with(['store', 'user', 'payment', 'items', 'returns'])->latest();
+        $query = Order::with(['store', 'user', 'payment', 'items', 'returns', 'settlements'])->latest();
 
         if (!empty($salesId)) {
             $query->where('user_id', (int) $salesId);
@@ -82,6 +83,10 @@ class OrderController extends Controller
             case 'transfer_pending':
                 $query->where('order_status', '!=', 'cancelled')
                     ->whereHas('payment', fn ($pq) => $pq->where('payment_method', 'transfer')->where('payment_status', '!=', 'paid'));
+                break;
+            case 'settlement_pending':
+                $query->where('order_status', '!=', 'cancelled')
+                    ->whereHas('settlements', fn ($sq) => $sq->where('status', 'pending'));
                 break;
             case 'discount':
                 $query->where('order_status', '!=', 'cancelled')
@@ -152,7 +157,7 @@ class OrderController extends Controller
 
     public function show(Order $order)
     {
-        $order->load(['store', 'user', 'payment', 'items.product', 'returns.items.product', 'returns.user', 'returns.approver']);
+        $order->load(['store', 'user', 'payment', 'items.product', 'returns.items.product', 'returns.user', 'returns.approver', 'settlements.user', 'settlements.verifier']);
 
         $approvedDeduction = $order->approvedReturnDeduction();
         $approvedReturnTotal = $order->approvedReturnTotal();
@@ -161,6 +166,7 @@ class OrderController extends Controller
         $remaining = $order->remainingAmount();
         $isOverdue = $order->isOverdue();
         $pendingReturnsCount = $order->pendingReturnCount();
+        $pendingSettlementsCount = $order->pendingSettlementCount();
 
         return view('admin.orders.show', compact(
             'order',
@@ -170,7 +176,8 @@ class OrderController extends Controller
             'paid',
             'remaining',
             'isOverdue',
-            'pendingReturnsCount'
+            'pendingReturnsCount',
+            'pendingSettlementsCount'
         ));
     }
 
@@ -191,6 +198,10 @@ class OrderController extends Controller
 
         if ($validated['order_status'] === 'cancelled' && $order->hasActiveReturns()) {
             return back()->with('error', 'Pesanan yang memiliki pengajuan atau riwayat retur tidak dapat dibatalkan.');
+        }
+
+        if ($validated['order_status'] === 'cancelled' && $order->pendingSettlementCount() > 0) {
+            return back()->with('error', 'Pesanan yang memiliki pengajuan setoran menunggu verifikasi Admin tidak dapat dibatalkan.');
         }
 
         $order->update(['order_status' => $validated['order_status']]);
@@ -310,6 +321,18 @@ class OrderController extends Controller
                 'payment_status' => $isFullyPaid ? 'paid' : $payment->payment_status,
             ]);
 
+            PaymentSettlement::create([
+                'order_id' => $lockedOrder->id,
+                'payment_id' => $payment->id,
+                'user_id' => auth()->id() ?? $lockedOrder->user_id,
+                'amount' => round($payNow, 2),
+                'method' => $validated['settlement_method'],
+                'status' => 'approved',
+                'note' => trim((string) ($validated['settlement_note'] ?? '')) ?: null,
+                'verified_by' => auth()->id(),
+                'verified_at' => now(),
+            ]);
+
             $methodLabel = strtoupper($validated['settlement_method']);
             $noteText = trim((string) ($validated['settlement_note'] ?? ''));
             $payFmt = 'Rp ' . number_format($payNow, 0, ',', '.');
@@ -336,5 +359,132 @@ class OrderController extends Controller
         }
 
         return back()->with('success', 'Pembayaran pada pesanan #' . $order->order_number . ' berhasil dicatat.');
+    }
+
+    public function verifySettlement(Request $request, Order $order, PaymentSettlement $settlement)
+    {
+        if ((int) $settlement->order_id !== (int) $order->id) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'admin_note' => 'nullable|string|max:500',
+        ]);
+
+        $errorMsg = DB::transaction(function () use ($order, $settlement, $validated) {
+            $lockedSettlement = PaymentSettlement::lockForUpdate()->findOrFail($settlement->id);
+            if ($lockedSettlement->status !== 'pending') {
+                return 'Pengajuan setoran ini sudah diproses sebelumnya.';
+            }
+
+            $lockedOrder = Order::lockForUpdate()->findOrFail($order->id);
+            $payment = \App\Models\Payment::where('order_id', $lockedOrder->id)->lockForUpdate()->first();
+            if (!$payment) {
+                return 'Data pembayaran pesanan tidak ditemukan.';
+            }
+            if ($lockedOrder->order_status === 'cancelled') {
+                return 'Tidak dapat memverifikasi setoran pada pesanan yang dibatalkan.';
+            }
+            if ($payment->payment_status === 'paid') {
+                return 'Tagihan pesanan ini sudah berstatus lunas.';
+            }
+
+            $lockedOrder->setRelation('payment', $payment);
+            $netTotal = $lockedOrder->netAmount();
+            $alreadyPaid = $lockedOrder->effectivePaidAmount();
+            $currentRemaining = $lockedOrder->remainingAmount();
+            $payNow = (float) $lockedSettlement->amount;
+
+            if ($payNow > $currentRemaining + 0.01) {
+                return 'Nominal setoran (Rp ' . number_format($payNow, 0, ',', '.') . ') melebihi sisa tagihan saat ini (Rp ' . number_format($currentRemaining, 0, ',', '.') . ').';
+            }
+
+            $newPaid = min($netTotal, $alreadyPaid + $payNow);
+            $newRemaining = max(0.0, $netTotal - $newPaid);
+            $isFullyPaid = $newRemaining <= 0.01;
+
+            $paymentUpdate = [
+                'paid_amount' => $isFullyPaid ? $netTotal : $newPaid,
+                'payment_status' => $isFullyPaid ? 'paid' : $payment->payment_status,
+            ];
+            if ($lockedSettlement->proof_url && empty($payment->proof_of_transfer_url)) {
+                $paymentUpdate['proof_of_transfer_url'] = $lockedSettlement->proof_url;
+            }
+            $payment->update($paymentUpdate);
+
+            $adminNote = trim((string) ($validated['admin_note'] ?? ''));
+            $lockedSettlement->update([
+                'status' => 'approved',
+                'verified_by' => auth()->id(),
+                'verified_at' => now(),
+                'admin_note' => $adminNote !== '' ? $adminNote : null,
+            ]);
+
+            $payFmt = 'Rp ' . number_format($payNow, 0, ',', '.');
+            $remFmt = 'Rp ' . number_format($newRemaining, 0, ',', '.');
+            $methodLabel = strtoupper($lockedSettlement->method);
+            $log = $isFullyPaid
+                ? 'Setoran ' . $payFmt . ' (' . $methodLabel . ') diverifikasi Lunas oleh Admin pada ' . now()->format('d/m/Y H:i')
+                : 'Setoran cicilan ' . $payFmt . ' (' . $methodLabel . ') diverifikasi Admin pada ' . now()->format('d/m/Y H:i') . ' · Sisa: ' . $remFmt;
+            if ($adminNote !== '') {
+                $log .= ' - ' . $adminNote;
+            }
+
+            $existing = trim((string) ($lockedOrder->notes ?? ''));
+            $lockedOrder->update([
+                'notes' => $existing !== '' ? $existing . "\n" . $log : $log,
+            ]);
+
+            return null;
+        });
+
+        if ($errorMsg !== null) {
+            return back()->with('error', $errorMsg);
+        }
+
+        return back()->with('success', 'Setoran pada pesanan #' . $order->order_number . ' berhasil diverifikasi.');
+    }
+
+    public function rejectSettlement(Request $request, Order $order, PaymentSettlement $settlement)
+    {
+        if ((int) $settlement->order_id !== (int) $order->id) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'admin_note' => 'required|string|max:500',
+        ], [
+            'admin_note.required' => 'Alasan penolakan wajib diisi agar sales mengetahui penyebabnya.',
+        ]);
+
+        $errorMsg = DB::transaction(function () use ($order, $settlement, $validated) {
+            $lockedSettlement = PaymentSettlement::lockForUpdate()->findOrFail($settlement->id);
+            if ($lockedSettlement->status !== 'pending') {
+                return 'Pengajuan setoran ini sudah diproses sebelumnya.';
+            }
+
+            $reason = trim($validated['admin_note']);
+            $lockedSettlement->update([
+                'status' => 'rejected',
+                'verified_by' => auth()->id(),
+                'verified_at' => now(),
+                'admin_note' => $reason,
+            ]);
+
+            $payFmt = 'Rp ' . number_format((float) $lockedSettlement->amount, 0, ',', '.');
+            $log = 'Setoran ' . $payFmt . ' (' . strtoupper($lockedSettlement->method) . ') DITOLAK Admin pada ' . now()->format('d/m/Y H:i') . ' - Alasan: ' . $reason;
+            $existing = trim((string) ($order->notes ?? ''));
+            $order->update([
+                'notes' => $existing !== '' ? $existing . "\n" . $log : $log,
+            ]);
+
+            return null;
+        });
+
+        if ($errorMsg !== null) {
+            return back()->with('error', $errorMsg);
+        }
+
+        return back()->with('success', 'Pengajuan setoran pada pesanan #' . $order->order_number . ' telah ditolak.');
     }
 }

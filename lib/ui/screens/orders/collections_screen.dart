@@ -299,12 +299,19 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
             '#${order.orderNumber} · ${DateFormatter.formatDate(order.createdAt)}',
             style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
           ),
-          if (order.hasReturnDeduction || order.pendingReturnCount > 0) ...[
+          if (order.hasReturnDeduction || order.pendingReturnCount > 0 || order.hasPendingSettlement) ...[
             const SizedBox(height: 8),
             Wrap(
               spacing: 6,
               runSpacing: 4,
               children: [
+                if (order.hasPendingSettlement)
+                  StatusTag(
+                    label: 'Menunggu Verifikasi ${CurrencyFormatter.format(order.pendingSettlementAmount)}',
+                    icon: Icons.hourglass_top_rounded,
+                    foreground: AppColors.warning,
+                    background: AppColors.warningSurface,
+                  ),
                 if (order.hasReturnDeduction)
                   StatusTag(
                     label: 'Potongan Retur -${CurrencyFormatter.format(order.approvedReturnDeduction)}',
@@ -530,9 +537,20 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                                 height: 16,
                                 child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                               )
-                            : const Icon(Icons.payments_outlined, size: 18),
-                        label: const Text('Bayar / Cicil'),
-                        onPressed: (isSettling || orderProvider.settlingOrderId != null)
+                            : Icon(
+                                order.hasPendingSettlement && order.availableToClaimAmount <= 0.01
+                                    ? Icons.hourglass_top_rounded
+                                    : Icons.payments_outlined,
+                                size: 18,
+                              ),
+                        label: Text(
+                          order.hasPendingSettlement && order.availableToClaimAmount <= 0.01
+                              ? 'Menunggu Verifikasi'
+                              : 'Bayar / Cicil',
+                        ),
+                        onPressed: (isSettling ||
+                                orderProvider.settlingOrderId != null ||
+                                (order.hasPendingSettlement && order.availableToClaimAmount <= 0.01))
                             ? null
                             : () => _showSettleDialog(order),
                       ),
@@ -843,9 +861,11 @@ class _SettlePaymentDialogState extends State<_SettlePaymentDialog> {
   @override
   void initState() {
     super.initState();
-    _remaining = widget.order.remainingAmount > 0
-        ? widget.order.remainingAmount
-        : widget.order.netAmount;
+    _remaining = widget.order.hasPendingSettlement
+        ? widget.order.availableToClaimAmount
+        : (widget.order.remainingAmount > 0
+            ? widget.order.remainingAmount
+            : widget.order.netAmount);
     _fullRemainingInt = _remaining.round();
     _amountController = TextEditingController(
       text: CurrencyFormatter.formatDigits(_fullRemainingInt),
@@ -893,7 +913,7 @@ class _SettlePaymentDialogState extends State<_SettlePaymentDialog> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Nominal Diterima',
+                        'Nominal Disetor',
                         style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                       ),
                       const SizedBox(height: 2),
@@ -933,13 +953,13 @@ class _SettlePaymentDialogState extends State<_SettlePaymentDialog> {
                   ),
                   child: Text(
                     willBeFullyPaid
-                        ? 'Tagihan akan berstatus LUNAS (Sisa Rp 0).'
-                        : 'Sisa hutang setelah cicilan: ${CurrencyFormatter.format(afterRemaining)}',
+                        ? 'Pengajuan pelunasan menunggu verifikasi Admin sebelum status berubah LUNAS.'
+                        : 'Setoran menunggu verifikasi Admin. Sisa tagihan setelah disetujui: ${CurrencyFormatter.format(afterRemaining)}.',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
                       fontFeatures: AppTheme.tabularFigures,
-                      color: willBeFullyPaid ? AppColors.success : AppColors.accent,
+                      color: willBeFullyPaid ? AppColors.warning : AppColors.accent,
                     ),
                   ),
                 ),
@@ -980,11 +1000,11 @@ class _SettlePaymentDialogState extends State<_SettlePaymentDialog> {
             ),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
-                backgroundColor: willBeFullyPaid ? AppColors.success : AppColors.primary,
+                backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
               ),
               icon: const Icon(Icons.check_rounded, size: 18),
-              label: const Text('Ya, Nominal Benar'),
+              label: const Text('Ya, Ajukan Setoran'),
               onPressed: () => Navigator.pop(ctx, true),
             ),
           ],
@@ -1018,8 +1038,10 @@ class _SettlePaymentDialogState extends State<_SettlePaymentDialog> {
     final order = widget.order;
     final digits = _amountController.text.replaceAll(RegExp(r'[^0-9]'), '');
     final parsedAmount = double.tryParse(digits) ?? 0.0;
+    final isNoAvailableAmount = _remaining <= 0.01;
     final isExceeding = parsedAmount > _remaining + 0.01;
-    final isInvalid = parsedAmount <= 0 || isExceeding;
+    final isInvalid = isNoAvailableAmount || parsedAmount <= 0 || isExceeding;
+    final isMissingProof = _settlementMethod == 'transfer' && _proofImage == null;
     final afterRemaining = (_remaining - parsedAmount).clamp(0.0, _remaining);
     final willBeFullyPaid = !isInvalid && afterRemaining <= 0.01;
     final isSuspiciouslySmall =
@@ -1051,20 +1073,24 @@ class _SettlePaymentDialogState extends State<_SettlePaymentDialog> {
               '#${order.orderNumber}',
               style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
             ),
-            if (order.isPartiallyPaid) ...[
+            if (order.isPartiallyPaid || order.hasPendingSettlement) ...[
               const SizedBox(height: 6),
               Text(
-                'Tagihan: ${CurrencyFormatter.format(order.netAmount)} · Terbayar: ${CurrencyFormatter.format(order.paidAmount)}',
+                order.hasPendingSettlement
+                    ? 'Sisa: ${CurrencyFormatter.format(order.remainingAmount)} · Menunggu verifikasi: ${CurrencyFormatter.format(order.pendingSettlementAmount)}'
+                    : 'Tagihan: ${CurrencyFormatter.format(order.netAmount)} · Terbayar: ${CurrencyFormatter.format(order.paidAmount)}',
                 style: TextStyle(
                   fontSize: 12,
-                  color: AppColors.textSecondary,
+                  color: order.hasPendingSettlement ? AppColors.warning : AppColors.textSecondary,
                   fontFeatures: AppTheme.tabularFigures,
                 ),
               ),
             ],
             const SizedBox(height: 8),
             Text(
-              order.isPartiallyPaid ? 'Sisa Tagihan Saat Ini' : 'Total Tagihan',
+              order.hasPendingSettlement
+                  ? 'Sisa Dapat Diajukan'
+                  : (order.isPartiallyPaid ? 'Sisa Tagihan Saat Ini' : 'Total Tagihan'),
               style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
             ),
             Text(
@@ -1188,13 +1214,15 @@ class _SettlePaymentDialogState extends State<_SettlePaymentDialog> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      isExceeding
-                          ? 'Nominal melebihi sisa tagihan (${CurrencyFormatter.format(_remaining)}).'
-                          : (isInvalid
-                              ? 'Masukkan nominal cicilan atau pilih Bayar Lunas.'
-                              : (willBeFullyPaid
-                                  ? 'Tagihan akan berstatus LUNAS (Sisa Rp 0).'
-                                  : 'Sisa hutang setelah cicilan: ${CurrencyFormatter.format(afterRemaining)}')),
+                      isNoAvailableAmount
+                          ? 'Seluruh sisa tagihan sedang menunggu verifikasi Admin.'
+                          : (isExceeding
+                              ? 'Nominal melebihi sisa yang dapat diajukan (${CurrencyFormatter.format(_remaining)}).'
+                              : (isInvalid
+                                  ? 'Masukkan nominal cicilan atau pilih Bayar Lunas.'
+                                  : (willBeFullyPaid
+                                      ? 'Setoran menunggu verifikasi Admin sebelum piutang berkurang atau berstatus LUNAS.'
+                                      : 'Setoran menunggu verifikasi Admin. Sisa tagihan setelah disetujui: ${CurrencyFormatter.format(afterRemaining)}'))),
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -1204,7 +1232,7 @@ class _SettlePaymentDialogState extends State<_SettlePaymentDialog> {
                             : (isInvalid
                                 ? AppColors.textSecondary
                                 : (willBeFullyPaid
-                                    ? AppColors.success
+                                    ? AppColors.warning
                                     : AppColors.accent)),
                       ),
                     ),
@@ -1265,11 +1293,15 @@ class _SettlePaymentDialogState extends State<_SettlePaymentDialog> {
             if (_settlementMethod == 'transfer') ...[
               const SizedBox(height: 10),
               OutlinedButton.icon(
-                icon: const Icon(Icons.upload_file, size: 18),
+                icon: Icon(
+                  _proofImage != null ? Icons.check_circle_outline : Icons.upload_file,
+                  size: 18,
+                  color: _proofImage != null ? AppColors.success : AppColors.danger,
+                ),
                 label: Text(
                   _proofImage != null
                       ? 'Bukti: ${_proofImage!.path.split(RegExp(r'[/\\]')).last}'
-                      : 'Unggah Bukti Transfer (Opsional)',
+                      : 'Unggah Bukti Transfer (Wajib)',
                 ),
                 onPressed: () async {
                   try {
@@ -1285,6 +1317,17 @@ class _SettlePaymentDialogState extends State<_SettlePaymentDialog> {
                   } catch (_) {}
                 },
               ),
+              if (isMissingProof) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Wajib melampirkan foto bukti transfer BRI.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.danger,
+                  ),
+                ),
+              ],
             ],
             const SizedBox(height: 12),
             TextField(
@@ -1312,8 +1355,8 @@ class _SettlePaymentDialogState extends State<_SettlePaymentDialog> {
             willBeFullyPaid ? Icons.check_circle_outline : Icons.savings_outlined,
             size: 18,
           ),
-          label: Text(willBeFullyPaid ? 'Tandai Lunas' : 'Simpan Cicilan'),
-          onPressed: isInvalid
+          label: Text(willBeFullyPaid ? 'Ajukan Pelunasan' : 'Ajukan Cicilan'),
+          onPressed: (isInvalid || isMissingProof)
               ? null
               : () => _confirmAndSubmit(
                     parsedAmount: parsedAmount,

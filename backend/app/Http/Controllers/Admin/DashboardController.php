@@ -56,7 +56,8 @@ class DashboardController extends Controller
                 (SELECT COUNT(*) FROM stores) AS total_stores,
                 (SELECT COUNT(*) FROM users WHERE role = 'sales' AND status = 'active') AS active_sales,
                 (SELECT COUNT(*) FROM order_returns WHERE status = 'pending') AS pending_returns,
-                (SELECT COUNT(*) FROM order_returns WHERE status = 'approved') AS approved_returns_count
+                (SELECT COUNT(*) FROM order_returns WHERE status = 'approved') AS approved_returns_count,
+                (SELECT COUNT(*) FROM payment_settlements WHERE status = 'pending') AS pending_settlements
         ");
 
         $stats = [
@@ -64,6 +65,7 @@ class DashboardController extends Controller
             'approved_returns_total' => $approvedReturnsTotal,
             'approved_returns_count' => (int) ($meta->approved_returns_count ?? 0),
             'pending_returns' => (int) ($meta->pending_returns ?? 0),
+            'pending_settlements' => (int) ($meta->pending_settlements ?? 0),
             'total_omzet' => $totalOmzet,
             'today_orders' => $todayOrdersCount,
             'total_orders' => $activeOrders->count(),

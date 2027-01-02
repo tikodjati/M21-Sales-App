@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
+use App\Models\PaymentSettlement;
 use App\Models\Product;
 use App\Models\Store;
 use App\Models\Visit;
@@ -24,7 +25,7 @@ class OrderController extends Controller
     {
         $currentUser = $request->user();
 
-        $query = Order::with(['store:id,store_name', 'user:id,name', 'items.product', 'payment', 'returns.items'])
+        $query = Order::with(['store:id,store_name', 'user:id,name', 'items.product', 'payment', 'returns.items', 'settlements'])
             ->latest();
 
         if ($currentUser->isSales()) {
@@ -42,6 +43,8 @@ class OrderController extends Controller
             $paidAmount = $order->effectivePaidAmount();
             $remainingAmount = $order->remainingAmount();
             $pendingReturnCount = $order->pendingReturnCount();
+            $pendingSettlementCount = $order->pendingSettlementCount();
+            $pendingSettlementAmount = $order->pendingSettlementAmount();
 
             return [
                 'id' => $order->id,
@@ -56,6 +59,8 @@ class OrderController extends Controller
                 'approved_return_deduction' => $approvedReturnDeduction,
                 'net_amount' => $netAmount,
                 'pending_return_count' => $pendingReturnCount,
+                'pending_settlement_count' => $pendingSettlementCount,
+                'pending_settlement_amount' => $pendingSettlementAmount,
                 'order_status' => $order->order_status,
                 'notes' => $order->notes,
                 'created_at' => $order->created_at,
@@ -308,6 +313,12 @@ class OrderController extends Controller
             ], 422);
         }
 
+        if ($order->pendingSettlementCount() > 0) {
+            return response()->json([
+                'message' => 'Pesanan yang memiliki pengajuan setoran menunggu verifikasi Admin tidak dapat dibatalkan.',
+            ], 422);
+        }
+
         $order->update([
             'order_status' => 'cancelled',
         ]);
@@ -357,7 +368,14 @@ class OrderController extends Controller
             'proof_of_transfer' => 'nullable|image|max:5120',
         ]);
 
-        return DB::transaction(function () use ($id, $currentUser, $request, $validated) {
+        $method = $validated['settlement_method'] ?? 'cash';
+        if ($method === 'transfer' && !$request->hasFile('proof_of_transfer') && !$currentUser->isAdmin()) {
+            return response()->json([
+                'message' => 'Pembayaran via Transfer BRI wajib melampirkan foto bukti transfer.',
+            ], 422);
+        }
+
+        return DB::transaction(function () use ($id, $currentUser, $request, $validated, $method) {
             $order = Order::lockForUpdate()->findOrFail($id);
             $payment = Payment::where('order_id', $order->id)->lockForUpdate()->first();
 
@@ -390,13 +408,85 @@ class OrderController extends Controller
                 ], 422);
             }
 
-            $payNow = isset($validated['paid_amount']) ? (float) $validated['paid_amount'] : $currentRemaining;
-            if ($payNow > $currentRemaining + 0.01) {
+            $pendingAmount = (float) PaymentSettlement::where('order_id', $order->id)
+                ->where('status', 'pending')
+                ->sum('amount');
+            $availableToClaim = max(0.0, round($currentRemaining - $pendingAmount, 2));
+
+            if (!$currentUser->isAdmin() && $availableToClaim <= 0.01) {
                 return response()->json([
-                    'message' => 'Nominal pembayaran melebihi sisa tagihan (Rp ' . number_format($currentRemaining, 0, ',', '.') . ').',
+                    'message' => 'Tagihan #' . $order->order_number . ' sudah memiliki pengajuan setoran penuh yang menunggu verifikasi Admin.',
                 ], 422);
             }
 
+            $payNow = isset($validated['paid_amount'])
+                ? (float) $validated['paid_amount']
+                : ($currentUser->isAdmin() ? $currentRemaining : $availableToClaim);
+
+            $maxAllowed = $currentUser->isAdmin() ? $currentRemaining : $availableToClaim;
+            if ($payNow > $maxAllowed + 0.01) {
+                return response()->json([
+                    'message' => $pendingAmount > 0.01 && !$currentUser->isAdmin()
+                        ? 'Nominal melebihi sisa tagihan yang belum diajukan (Rp ' . number_format($maxAllowed, 0, ',', '.') . '; Rp ' . number_format($pendingAmount, 0, ',', '.') . ' sedang menunggu verifikasi Admin).'
+                        : 'Nominal pembayaran melebihi sisa tagihan (Rp ' . number_format($currentRemaining, 0, ',', '.') . ').',
+                ], 422);
+            }
+
+            $proofPath = $request->hasFile('proof_of_transfer')
+                ? $this->storeProofImage($request->file('proof_of_transfer'))
+                : null;
+
+            $methodLabel = strtoupper($method);
+            $noteText = trim((string) ($validated['settlement_note'] ?? ''));
+            $payNowFmt = 'Rp ' . number_format($payNow, 0, ',', '.');
+            $store = $order->store;
+
+            // Sales WAJIB melalui verifikasi Admin (tidak bisa langsung mengubah piutang menjadi lunas sendiri).
+            if (!$currentUser->isAdmin()) {
+                $settlement = PaymentSettlement::create([
+                    'order_id' => $order->id,
+                    'payment_id' => $payment->id,
+                    'user_id' => $currentUser->id,
+                    'amount' => round($payNow, 2),
+                    'method' => $method,
+                    'status' => 'pending',
+                    'proof_url' => $proofPath,
+                    'note' => $noteText !== '' ? $noteText : null,
+                ]);
+
+                $logLine = 'Pengajuan setoran ' . $payNowFmt . ' (' . $methodLabel . ') oleh ' . $currentUser->name
+                    . ' pada ' . now()->format('d/m/Y H:i') . ' - Menunggu verifikasi Admin'
+                    . ($noteText !== '' ? ' - ' . $noteText : '');
+                $existingNotes = trim((string) ($order->notes ?? ''));
+                $order->update([
+                    'notes' => $existingNotes !== '' ? $existingNotes . "\n" . $logLine : $logLine,
+                ]);
+
+                app(SalesTimelineService::class)->recordEvent(
+                    user: $currentUser,
+                    eventType: 'payment',
+                    title: 'Ajukan Setoran #' . $order->order_number,
+                    description: ($store?->store_name ?? 'Toko') . ' - ' . $methodLabel . ' (menunggu verifikasi Admin)' . ($noteText !== '' ? ' - ' . $noteText : ''),
+                    storeId: $order->store_id,
+                    amount: (float) $payNow,
+                    latitude: $store?->latitude !== null ? (float) $store->latitude : null,
+                    longitude: $store?->longitude !== null ? (float) $store->longitude : null,
+                    meta: ['order_id' => $order->id, 'settlement_id' => $settlement->id, 'status' => 'pending', 'settlement_method' => $method],
+                );
+
+                return response()->json([
+                    'message' => 'Setoran ' . $payNowFmt . ' (' . $methodLabel . ') berhasil diajukan dan menunggu verifikasi Admin.',
+                    'status' => 'pending',
+                    'is_fully_paid' => false,
+                    'paid_amount' => $alreadyPaid,
+                    'remaining_amount' => $currentRemaining,
+                    'pending_settlement_id' => $settlement->id,
+                    'pending_settlement_amount' => round($pendingAmount + $payNow, 2),
+                    'pending_settlement_count' => PaymentSettlement::where('order_id', $order->id)->where('status', 'pending')->count(),
+                ], 201);
+            }
+
+            // Admin dapat memverifikasi langsung & tetap tercatat di payment_settlements sebagai audit log.
             $newPaid = min($netAmount, $alreadyPaid + $payNow);
             $newRemaining = max(0.0, $netAmount - $newPaid);
             $isNowFullyPaid = $newRemaining <= 0.01;
@@ -405,18 +495,25 @@ class OrderController extends Controller
                 'paid_amount' => $isNowFullyPaid ? $netAmount : $newPaid,
                 'payment_status' => $isNowFullyPaid ? 'paid' : $payment->payment_status,
             ];
-
-            if ($request->hasFile('proof_of_transfer')) {
-                $updatePayment['proof_of_transfer_url'] = $this->storeProofImage($request->file('proof_of_transfer'));
+            if ($proofPath !== null) {
+                $updatePayment['proof_of_transfer_url'] = $proofPath;
             }
-
             $payment->update($updatePayment);
 
-            $methodLabel = strtoupper($validated['settlement_method'] ?? 'cash');
-            $noteText = trim((string) ($validated['settlement_note'] ?? ''));
-            $payNowFmt = 'Rp ' . number_format($payNow, 0, ',', '.');
-            $remainingFmt = 'Rp ' . number_format($newRemaining, 0, ',', '.');
+            PaymentSettlement::create([
+                'order_id' => $order->id,
+                'payment_id' => $payment->id,
+                'user_id' => $currentUser->id,
+                'amount' => round($payNow, 2),
+                'method' => $method,
+                'status' => 'approved',
+                'proof_url' => $proofPath,
+                'note' => $noteText !== '' ? $noteText : null,
+                'verified_by' => $currentUser->id,
+                'verified_at' => now(),
+            ]);
 
+            $remainingFmt = 'Rp ' . number_format($newRemaining, 0, ',', '.');
             if ($isNowFullyPaid) {
                 $settlementLog = 'Dilunasi ' . $payNowFmt . ' (' . $methodLabel . ') pada ' . now()->format('d/m/Y H:i')
                     . ($noteText !== '' ? ' - ' . $noteText : '');
@@ -435,7 +532,6 @@ class OrderController extends Controller
                 ? 'Tagihan #' . $order->order_number . ' berhasil dilunasi.'
                 : 'Cicilan ' . $payNowFmt . ' dicatat. Sisa tagihan: ' . $remainingFmt . '.';
 
-            $store = $order->store;
             app(SalesTimelineService::class)->recordEvent(
                 user: $currentUser,
                 eventType: 'payment',
@@ -445,11 +541,12 @@ class OrderController extends Controller
                 amount: (float) $payNow,
                 latitude: $store?->latitude !== null ? (float) $store->latitude : null,
                 longitude: $store?->longitude !== null ? (float) $store->longitude : null,
-                meta: ['order_id' => $order->id, 'is_fully_paid' => $isNowFullyPaid, 'settlement_method' => $validated['settlement_method'] ?? 'cash'],
+                meta: ['order_id' => $order->id, 'is_fully_paid' => $isNowFullyPaid, 'settlement_method' => $method],
             );
 
             return response()->json([
                 'message' => $responseMessage,
+                'status' => 'approved',
                 'is_fully_paid' => $isNowFullyPaid,
                 'paid_amount' => $isNowFullyPaid ? $netAmount : $newPaid,
                 'remaining_amount' => $isNowFullyPaid ? 0.0 : $newRemaining,

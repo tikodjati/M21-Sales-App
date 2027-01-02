@@ -41,6 +41,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])->name('orders.status');
         Route::post('/orders/{order}/items/{item}/discount', [AdminOrderController::class, 'applyDiscount'])->name('orders.discount');
         Route::post('/orders/{order}/payments/record', [AdminOrderController::class, 'recordPayment'])->name('orders.record-payment');
+        Route::post('/orders/{order}/settlements/{settlement}/verify', [AdminOrderController::class, 'verifySettlement'])->name('orders.verify-settlement');
+        Route::post('/orders/{order}/settlements/{settlement}/reject', [AdminOrderController::class, 'rejectSettlement'])->name('orders.reject-settlement');
 
         // 3b. Persetujuan Retur Kiriman & Tagihan (diajukan oleh Sales via mobile)
         Route::get('/returns', [AdminOrderReturnController::class, 'index'])->name('returns.index');

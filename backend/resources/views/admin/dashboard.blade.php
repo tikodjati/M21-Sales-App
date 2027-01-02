@@ -4,7 +4,7 @@
 
 @section('content')
   @php
-    $totalTasks = $stats['pending_returns'] + $stats['pending_discount'] + $stats['pending_transfer'] + $stats['overdue_count'];
+    $totalTasks = $stats['pending_returns'] + ($stats['pending_settlements'] ?? 0) + $stats['pending_discount'] + $stats['pending_transfer'] + $stats['overdue_count'];
     $receivablesTotal = $stats['overdue_total'] + $stats['tempo_total'];
     $receivablesCount = $stats['overdue_count'] + $stats['tempo_count'];
   @endphp
@@ -61,6 +61,9 @@
       </div>
       <div class="summary-sub tabular">
         <span>{{ $stats['pending_returns'] }} retur</span>
+        @if (($stats['pending_settlements'] ?? 0) > 0)
+          <span>{{ $stats['pending_settlements'] }} setoran</span>
+        @endif
         <span>{{ $stats['pending_discount'] }} diskon</span>
         <span>{{ $stats['pending_transfer'] }} transfer</span>
       </div>
@@ -179,6 +182,26 @@
         </div>
       @else
         <ul class="queue-list" role="list">
+          @if (($stats['pending_settlements'] ?? 0) > 0)
+            <li>
+              <a href="{{ route('admin.orders.index', ['filter' => 'settlement_pending']) }}" class="queue-row">
+                <div class="queue-main">
+                  <span class="queue-icon warning" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                  </span>
+                  <div>
+                    <div class="queue-title">Verifikasi Setoran Sales</div>
+                    <div class="queue-desc tabular">{{ $stats['pending_settlements'] }} pengajuan pelunasan/cicilan menunggu verifikasi</div>
+                  </div>
+                </div>
+                <span class="queue-right">
+                  <span class="badge badge-warning tabular">{{ $stats['pending_settlements'] }}</span>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                </span>
+              </a>
+            </li>
+          @endif
+
           @if ($stats['pending_returns'] > 0)
             <li>
               <a href="{{ route('admin.returns.index', ['status' => 'pending']) }}" class="queue-row">
