@@ -280,7 +280,7 @@ class StoreProvider extends ChangeNotifier {
     }
   }
 
-  /// Pendaftaran toko baru dengan dukungan upload foto dan koordinat
+  /// Pendaftaran toko baru dengan dukungan upload foto, jadwal kunjungan, dan koordinat
   Future<bool> registerStore({
     required String storeName,
     required String ownerName,
@@ -288,6 +288,7 @@ class StoreProvider extends ChangeNotifier {
     required String address,
     required double latitude,
     required double longitude,
+    String? visitSchedule,
     File? storeImage,
   }) async {
     _isLoading = true;
@@ -295,6 +296,7 @@ class StoreProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final cleanSchedule = visitSchedule?.trim();
       final formData = FormData.fromMap({
         'store_name': storeName,
         'owner_name': ownerName,
@@ -302,6 +304,8 @@ class StoreProvider extends ChangeNotifier {
         'address': address,
         'latitude': latitude,
         'longitude': longitude,
+        if (cleanSchedule != null && cleanSchedule.isNotEmpty)
+          'visit_schedule': cleanSchedule,
       });
 
       if (storeImage != null) {
@@ -328,6 +332,11 @@ class StoreProvider extends ChangeNotifier {
         );
         _lastRegisteredStore = newStore;
         _stores.insert(0, newStore);
+        // Pastikan NOO / toko baru langsung tampil di tab Jadwal hari ini
+        // meskipun dibuat pada hari libur atau dijadwalkan untuk hari lain.
+        if (!newStore.isScheduledToday && hasScheduledRoute) {
+          _deviationReasons[newStore.id] = 'NOO baru terdaftar hari ini';
+        }
         _isLoading = false;
         notifyListeners();
         return true;

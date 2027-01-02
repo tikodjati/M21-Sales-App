@@ -319,4 +319,32 @@ class VisitScheduleAndDeviationTest extends TestCase
         $this->assertSame(0, \App\Models\Order::count());
         $this->assertSame(0, Visit::count());
     }
+
+    public function test_new_store_defaults_to_today_schedule_so_sales_can_execute_immediately(): void
+    {
+        $sales = User::create([
+            'username' => 'alberto_test',
+            'name' => 'Y ALBERTO FEBRIANTO',
+            'password' => 'secret123',
+            'role' => 'sales',
+            'status' => 'active',
+        ]);
+        Sanctum::actingAs($sales);
+
+        $todayCode = (new VisitScheduleService())->todayScheduleCode();
+
+        $res = $this->postJson('/api/stores', [
+            'store_name' => 'Tes NOO Langsung Jalan',
+            'owner_name' => 'Rahmat',
+            'phone_number' => '081299887766',
+            'address' => 'Sorosutan, Umbulharjo, Yogyakarta',
+            'latitude' => -7.8215,
+            'longitude' => 110.3836,
+        ])->assertStatus(201);
+
+        $this->assertSame($todayCode, $res->json('data.visit_schedule'));
+        if ($todayCode !== null) {
+            $this->assertTrue($res->json('data.is_scheduled_today'));
+        }
+    }
 }

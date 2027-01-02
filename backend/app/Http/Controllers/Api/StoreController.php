@@ -129,7 +129,8 @@ class StoreController extends Controller
             }
         }
 
-        $normalizedSchedule = $scheduleService->normalizeSchedule($validated['visit_schedule'] ?? null);
+        $normalizedSchedule = $scheduleService->normalizeSchedule($validated['visit_schedule'] ?? null)
+            ?? $scheduleService->todayScheduleCode();
 
         $store = \Illuminate\Support\Facades\DB::transaction(function () use ($currentUser, $validated, $normalizedSchedule, $imagePath) {
             $nextCode = Store::generateNextStoreCode();

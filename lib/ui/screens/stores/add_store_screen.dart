@@ -58,14 +58,31 @@ class _AddStoreScreenState extends State<AddStoreScreen> {
   final _latController = TextEditingController();
   final _longController = TextEditingController();
 
+  static const List<String> _scheduleOptions = [
+    'SENIN 13',
+    'SELASA 13',
+    'RABU 13',
+    'KAMIS 13',
+    'JUMAT 13',
+    'SABTU 13',
+    'SENIN 24',
+    'SELASA 24',
+    'RABU 24',
+    'KAMIS 24',
+    'JUMAT 24',
+    'SABTU 24',
+  ];
+
   File? _selectedImage;
   final ImagePicker _picker = ImagePicker();
   bool _isGettingLocation = false;
   String? _locationSourceTag;
+  String? _selectedSchedule;
 
   @override
   void initState() {
     super.initState();
+    _selectedSchedule = context.read<StoreProvider>().scheduleMeta?.scheduleCode;
     _fetchCurrentLocation(fillAddress: false);
   }
 
@@ -244,19 +261,26 @@ class _AddStoreScreenState extends State<AddStoreScreen> {
       ),
       latitude: lat,
       longitude: long,
+      visitSchedule: _selectedSchedule,
       storeImage: _selectedImage,
     );
 
     if (!mounted) return;
 
     if (success) {
-      final createdCode = storeProvider.lastRegisteredStore?.storeCode;
+      final created = storeProvider.lastRegisteredStore;
+      final createdCode = created?.storeCode;
+      final createdSchedule = created?.visitSchedule;
+      final details = [
+        if (createdCode != null && createdCode.isNotEmpty) createdCode,
+        if (createdSchedule != null && createdSchedule.isNotEmpty) createdSchedule,
+      ].join(' - ');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            createdCode != null && createdCode.isNotEmpty
-                ? 'Toko baru berhasil didaftarkan ($createdCode).'
-                : 'Toko baru berhasil didaftarkan!',
+            details.isNotEmpty
+                ? 'Toko baru berhasil didaftarkan ($details) dan siap dikunjungi hari ini.'
+                : 'Toko baru berhasil didaftarkan dan siap dikunjungi hari ini.',
           ),
           backgroundColor: AppColors.success,
         ),
@@ -509,7 +533,30 @@ class _AddStoreScreenState extends State<AddStoreScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  initialValue: _scheduleOptions.contains(_selectedSchedule)
+                      ? _selectedSchedule
+                      : null,
+                  decoration: const InputDecoration(
+                    labelText: 'Jadwal Kunjungan Rutin',
+                    helperText: 'Otomatis masuk jadwal hari ini agar bisa langsung check-in.',
+                    prefixIcon: Icon(Icons.event_repeat_outlined),
+                  ),
+                  hint: const Text('Otomatis sesuai hari ini'),
+                  items: _scheduleOptions.map((code) {
+                    final isToday =
+                        code == storeProvider.scheduleMeta?.scheduleCode;
+                    return DropdownMenuItem<String>(
+                      value: code,
+                      child: Text(isToday ? '$code (Hari Ini)' : code),
+                    );
+                  }).toList(),
+                  onChanged: (value) {
+                    setState(() => _selectedSchedule = value);
+                  },
+                ),
+                const SizedBox(height: 24),
 
                 ElevatedButton(
                   onPressed: storeProvider.isLoading ? null : _handleSubmit,

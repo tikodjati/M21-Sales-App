@@ -2714,6 +2714,100 @@ void main() {
     expect(reopenedAuth.currentUser?.username, 'andriana');
     expect(await TokenStorage.readToken(), isNotNull);
   });
+
+  test('StoreProvider.registerStore immediately shows new NOO in activeRouteStores even when scheduled for another day', () async {
+    final apiClient = ApiClient();
+    apiClient.dio.httpClientAdapter = _CreateStoreTestAdapter();
+    final provider = StoreProvider(apiClient);
+    await provider.fetchStores();
+    expect(provider.hasScheduledRoute, isTrue);
+
+    final ok = await provider.registerStore(
+      storeName: 'NOO Baru Bertho',
+      ownerName: 'Rahmat',
+      phoneNumber: '081234500099',
+      address: 'Sorosutan, Yogyakarta',
+      latitude: -7.8215,
+      longitude: 110.3836,
+      visitSchedule: 'SENIN 13',
+    );
+    expect(ok, isTrue);
+    expect(
+      provider.activeRouteStores.any((s) => s.storeName == 'NOO Baru Bertho'),
+      isTrue,
+    );
+  });
+}
+
+class _CreateStoreTestAdapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    if (options.method == 'POST' && options.path.endsWith('/stores')) {
+      return ResponseBody.fromString(
+        jsonEncode({
+          'data': {
+            'id': 9001,
+            'user_id': 13,
+            'store_code': 'JOG-0009001',
+            'sales_name': 'Y ALBERTO FEBRIANTO',
+            'store_name': 'NOO Baru Bertho',
+            'owner_name': 'Rahmat',
+            'phone_number': '081234500099',
+            'address': 'Sorosutan, Yogyakarta',
+            'latitude': -7.8215,
+            'longitude': 110.3836,
+            'visit_schedule': 'SENIN 13',
+            'is_scheduled_today': false,
+            'is_my_store': true,
+          },
+        }),
+        201,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    return ResponseBody.fromString(
+      jsonEncode({
+        'schedule_meta': {
+          'date': '2027-01-02',
+          'day_label': 'Sabtu',
+          'week_of_month': 1,
+          'cycle': '24',
+          'schedule_code': 'SABTU 24',
+          'is_sunday': false,
+        },
+        'data': [
+          {
+            'id': 1,
+            'user_id': 13,
+            'store_code': 'JOG-0001001',
+            'sales_name': 'Y ALBERTO FEBRIANTO',
+            'store_name': 'Toko Existing',
+            'owner_name': 'Owner',
+            'phone_number': '0811111111',
+            'address': 'Jogja',
+            'latitude': -7.8,
+            'longitude': 110.3,
+            'visit_schedule': 'SABTU 24',
+            'is_scheduled_today': true,
+            'is_my_store': true,
+          },
+        ],
+      }),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
 }
 
 class _FakeStatusAdapter implements HttpClientAdapter {
