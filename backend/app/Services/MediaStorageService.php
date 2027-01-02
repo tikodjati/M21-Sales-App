@@ -31,10 +31,10 @@ class MediaStorageService
 
     public function r2ConfigReady(): bool
     {
-        return trim((string) config('filesystems.disks.r2.key')) !== ''
-            && trim((string) config('filesystems.disks.r2.secret')) !== ''
-            && trim((string) config('filesystems.disks.r2.bucket')) !== ''
-            && trim((string) config('filesystems.disks.r2.endpoint')) !== '';
+        return $this->cleanConfig('filesystems.disks.r2.key') !== ''
+            && $this->cleanConfig('filesystems.disks.r2.secret') !== ''
+            && $this->cleanConfig('filesystems.disks.r2.bucket') !== ''
+            && $this->cleanConfig('filesystems.disks.r2.endpoint') !== '';
     }
 
     public function storeUploadedFile(UploadedFile $file, string $folder): string
@@ -65,11 +65,11 @@ class MediaStorageService
         }
 
         $objectKey = ltrim($objectKey, '/');
-        $bucket = trim((string) config('filesystems.disks.r2.bucket'));
-        $rawEndpoint = rtrim(trim((string) config('filesystems.disks.r2.endpoint')), '/');
-        $region = trim((string) config('filesystems.disks.r2.region', 'auto')) ?: 'auto';
-        $accessKey = trim((string) config('filesystems.disks.r2.key'));
-        $secretKey = trim((string) config('filesystems.disks.r2.secret'));
+        $bucket = $this->cleanConfig('filesystems.disks.r2.bucket');
+        $rawEndpoint = rtrim($this->cleanConfig('filesystems.disks.r2.endpoint'), '/');
+        $region = $this->cleanConfig('filesystems.disks.r2.region', 'auto') ?: 'auto';
+        $accessKey = $this->cleanConfig('filesystems.disks.r2.key');
+        $secretKey = $this->cleanConfig('filesystems.disks.r2.secret');
         $parsed = parse_url($rawEndpoint);
         $scheme = $parsed['scheme'] ?? 'https';
         $host = $parsed['host'] ?? '';
@@ -160,11 +160,11 @@ class MediaStorageService
         }
 
         $objectKey = ltrim($objectKey, '/');
-        $bucket = trim((string) config('filesystems.disks.r2.bucket'));
-        $rawEndpoint = rtrim(trim((string) config('filesystems.disks.r2.endpoint')), '/');
-        $region = trim((string) config('filesystems.disks.r2.region', 'auto')) ?: 'auto';
-        $accessKey = trim((string) config('filesystems.disks.r2.key'));
-        $secretKey = trim((string) config('filesystems.disks.r2.secret'));
+        $bucket = $this->cleanConfig('filesystems.disks.r2.bucket');
+        $rawEndpoint = rtrim($this->cleanConfig('filesystems.disks.r2.endpoint'), '/');
+        $region = $this->cleanConfig('filesystems.disks.r2.region', 'auto') ?: 'auto';
+        $accessKey = $this->cleanConfig('filesystems.disks.r2.key');
+        $secretKey = $this->cleanConfig('filesystems.disks.r2.secret');
         $expires = max(60, min(604800, $ttlSeconds ?? (int) config('filesystems.disks.r2.url_ttl', 3600)));
 
         $parsed = parse_url($rawEndpoint);
@@ -220,6 +220,14 @@ class MediaStorageService
             'bytes' => $bytes,
             'ext' => $this->extensionForMime($mime),
         ];
+    }
+
+    private function cleanConfig(string $key, string $default = ''): string
+    {
+        $raw = (string) config($key, $default);
+        // Bersihkan UTF-8 BOM (\xEF\xBB\xBF) & zero-width char yang sering terselip dari pipe PowerShell 5.1
+        $cleaned = preg_replace('/^\xEF\xBB\xBF+|\x{FEFF}|\x{200B}/u', '', $raw) ?? $raw;
+        return trim($cleaned);
     }
 
     private function calculateSignature(string $secretKey, string $dateStamp, string $region, string $stringToSign): string

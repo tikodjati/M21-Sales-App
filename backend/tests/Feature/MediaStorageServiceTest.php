@@ -22,10 +22,10 @@ class MediaStorageServiceTest extends TestCase
     {
         config([
             'filesystems.media_disk' => 'r2',
-            'filesystems.disks.r2.key' => 'test-access-key',
-            'filesystems.disks.r2.secret' => 'test-secret-key',
-            'filesystems.disks.r2.bucket' => 'm21-sales',
-            'filesystems.disks.r2.endpoint' => 'https://acct123.r2.cloudflarestorage.com',
+            'filesystems.disks.r2.key' => "\xEF\xBB\xBFtest-access-key",
+            'filesystems.disks.r2.secret' => "\xEF\xBB\xBFtest-secret-key",
+            'filesystems.disks.r2.bucket' => "\xEF\xBB\xBFm21-sales",
+            'filesystems.disks.r2.endpoint' => "\xEF\xBB\xBFhttps://acct123.r2.cloudflarestorage.com/m21-sales",
             'filesystems.disks.r2.region' => 'auto',
             'filesystems.disks.r2.public_url' => null,
             'filesystems.disks.r2.url_ttl' => 3600,
