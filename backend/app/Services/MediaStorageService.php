@@ -66,16 +66,17 @@ class MediaStorageService
 
         $objectKey = ltrim($objectKey, '/');
         $bucket = trim((string) config('filesystems.disks.r2.bucket'));
-        $endpoint = rtrim(trim((string) config('filesystems.disks.r2.endpoint')), '/');
+        $rawEndpoint = rtrim(trim((string) config('filesystems.disks.r2.endpoint')), '/');
         $region = trim((string) config('filesystems.disks.r2.region', 'auto')) ?: 'auto';
         $accessKey = trim((string) config('filesystems.disks.r2.key'));
         $secretKey = trim((string) config('filesystems.disks.r2.secret'));
-
-        $parsed = parse_url($endpoint);
+        $parsed = parse_url($rawEndpoint);
+        $scheme = $parsed['scheme'] ?? 'https';
         $host = $parsed['host'] ?? '';
         if ($host === '') {
             throw new \RuntimeException('R2_ENDPOINT tidak valid.');
         }
+        $endpoint = "{$scheme}://{$host}";
 
         $canonicalUri = '/' . rawurlencode($bucket) . '/' . $this->encodeObjectKey($objectKey);
         $url = $endpoint . $canonicalUri;
@@ -108,7 +109,7 @@ class MediaStorageService
             ->put($url);
 
         if (!$response->successful()) {
-            error_log('M21 R2 upload failed: HTTP ' . $response->status() . ' ' . substr($response->body(), 0, 200));
+            error_log('M21 R2 upload failed: HTTP ' . $response->status() . ' bucket=' . $bucket . ' host=' . $host . ' body=' . substr($response->body(), 0, 200));
             throw new \RuntimeException('Gagal mengunggah foto ke penyimpanan cloud (HTTP ' . $response->status() . ').');
         }
 
@@ -160,17 +161,19 @@ class MediaStorageService
 
         $objectKey = ltrim($objectKey, '/');
         $bucket = trim((string) config('filesystems.disks.r2.bucket'));
-        $endpoint = rtrim(trim((string) config('filesystems.disks.r2.endpoint')), '/');
+        $rawEndpoint = rtrim(trim((string) config('filesystems.disks.r2.endpoint')), '/');
         $region = trim((string) config('filesystems.disks.r2.region', 'auto')) ?: 'auto';
         $accessKey = trim((string) config('filesystems.disks.r2.key'));
         $secretKey = trim((string) config('filesystems.disks.r2.secret'));
         $expires = max(60, min(604800, $ttlSeconds ?? (int) config('filesystems.disks.r2.url_ttl', 3600)));
 
-        $parsed = parse_url($endpoint);
+        $parsed = parse_url($rawEndpoint);
+        $scheme = $parsed['scheme'] ?? 'https';
         $host = $parsed['host'] ?? '';
         if ($host === '') {
             return null;
         }
+        $endpoint = "{$scheme}://{$host}";
 
         $canonicalUri = '/' . rawurlencode($bucket) . '/' . $this->encodeObjectKey($objectKey);
         $amzDate = gmdate('Ymd\THis\Z');
