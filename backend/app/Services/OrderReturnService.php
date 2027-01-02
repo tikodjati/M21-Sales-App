@@ -306,13 +306,17 @@ class OrderReturnService
         }
 
         $pendingDeduct = round((float) $pendingDeductQuery->sum('total_return_amount'), 2);
-        $availableRemaining = max(0.0, round($lockedOrder->remainingAmount() - $pendingDeduct, 2));
+        $pendingSettlement = $lockedOrder->pendingSettlementAmount();
+        $availableRemaining = max(0.0, round($lockedOrder->remainingAmount() - $pendingDeduct - $pendingSettlement, 2));
 
         if ($returnAmount > $availableRemaining + 0.01) {
+            $detail = $pendingSettlement > 0.01
+                ? ' (termasuk Rp ' . number_format($pendingSettlement, 0, ',', '.') . ' setoran menunggu verifikasi Admin)'
+                : '';
             throw ValidationException::withMessages([
                 'resolution' => 'Nominal retur Potong Tagihan (Rp ' . number_format($returnAmount, 0, ',', '.')
                     . ') melebihi sisa tagihan yang tersedia (Rp ' . number_format($availableRemaining, 0, ',', '.')
-                    . '). Pilih Tukar Barang, atau gunakan Refund Tunai / Transfer jika sudah ada pembayaran.',
+                    . ')' . $detail . '. Pilih Tukar Barang, atau gunakan Refund Tunai / Transfer jika sudah ada pembayaran.',
             ]);
         }
     }
@@ -367,11 +371,20 @@ class OrderReturnService
             $newRemaining = max(0.0, round($newNet - $currentPaid, 2));
 
             if ($newRemaining <= 0.01) {
-                $payment->update([
-                    'paid_amount' => $newNet,
-                    'payment_status' => 'paid',
-                ]);
-                $logLine .= ' · Tagihan menjadi Lunas';
+                // JANGAN pernah mencampur potongan retur ke kolom paid_amount agar rekonsiliasi kas tetap akurat.
+                if ($payment->payment_status !== 'paid') {
+                    $payment->update([
+                        'payment_status' => 'paid',
+                    ]);
+                }
+                if ($currentPaid <= 0.01 && $newNet <= 0.01) {
+                    $logLine .= ' · Tagihan tertutup penuh oleh retur (kas/transfer diterima: Rp 0)';
+                } elseif ($currentPaid > $newNet + 0.01) {
+                    $overpaid = round($currentPaid - $newNet, 2);
+                    $logLine .= ' · Tagihan Lunas (kelebihan bayar Rp ' . number_format($overpaid, 0, ',', '.') . ' perlu rekonsiliasi/refund)';
+                } else {
+                    $logLine .= ' · Tagihan menjadi Lunas (kas/transfer diterima tetap Rp ' . number_format($currentPaid, 0, ',', '.') . ')';
+                }
             } else {
                 $logLine .= ' · Sisa tagihan: Rp ' . number_format($newRemaining, 0, ',', '.');
             }

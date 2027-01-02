@@ -150,7 +150,7 @@ class Order extends Model
     }
 
     /**
-     * Nominal yang sudah dibayar, dibatasi pada tagihan bersih.
+     * Nominal kas/transfer yang benar-benar diterima (tidak dicampur potongan retur).
      */
     public function effectivePaidAmount(): float
     {
@@ -159,10 +159,29 @@ class Order extends Model
         if (!$payment) {
             return 0.0;
         }
+        $rawPaid = max(0.0, round((float) ($payment->paid_amount ?? 0), 2));
         if ($payment->payment_status === 'paid') {
-            return $net;
+            // Untuk data legacy paid tanpa paid_amount & tanpa retur potong tagihan, fallback ke $net.
+            if ($rawPaid <= 0.01 && $this->approvedReturnDeduction() <= 0.01) {
+                return $net;
+            }
+            return min($net, $rawPaid);
         }
-        return min($net, max(0.0, round((float) ($payment->paid_amount ?? 0), 2)));
+        return min($net, $rawPaid);
+    }
+
+    /**
+     * True bila tagihan menjadi nol/tertutup murni oleh potongan retur tanpa kas/transfer masuk.
+     */
+    public function isSettledByReturn(): bool
+    {
+        $payment = $this->payment;
+        if (!$payment || $payment->payment_status !== 'paid') {
+            return false;
+        }
+        return $this->netAmount() <= 0.01
+            && (float) ($payment->paid_amount ?? 0) <= 0.01
+            && $this->approvedReturnDeduction() > 0.01;
     }
 
     /**

@@ -260,6 +260,66 @@ class OrderReturnTest extends TestCase
         $this->assertSame('paid', $freshOrder->payment->payment_status);
         $this->assertEquals(200000.0, (float) $freshOrder->payment->paid_amount);
         $this->assertEquals(0.0, $freshOrder->remainingAmount());
+        $this->assertFalse($freshOrder->isSettledByReturn());
+    }
+
+    public function test_full_deduct_bill_return_on_unpaid_order_keeps_paid_amount_zero_for_cash_reconciliation(): void
+    {
+        $admin = $this->createAdmin();
+        $sales = $this->createSales();
+        [, , $order, $item] = $this->seedOrderFixture($sales, 'tempo', 'pending', 0.0, 5, 100000.0);
+
+        // Ajukan retur penuh 5 pack @100rb = Rp 500.000 dengan kas masuk Rp 0
+        Sanctum::actingAs($sales);
+        $res = $this->postJson('/api/returns', [
+            'order_id' => $order->id,
+            'return_type' => 'delivery',
+            'resolution' => 'deduct_bill',
+            'reason' => 'Seluruh barang rusak saat pengiriman',
+            'items' => [
+                ['order_item_id' => $item->id, 'quantity' => 5, 'item_condition' => 'damaged'],
+            ],
+        ])->assertCreated();
+
+        $this->actingAs($admin)
+            ->post('/admin/returns/' . $res->json('data.id') . '/approve')
+            ->assertRedirect();
+
+        $freshOrder = $order->fresh(['payment', 'returns']);
+        $this->assertSame('paid', $freshOrder->payment->payment_status);
+        $this->assertEquals(0.0, (float) $freshOrder->payment->paid_amount);
+        $this->assertEquals(0.0, $freshOrder->effectivePaidAmount());
+        $this->assertEquals(0.0, $freshOrder->netAmount());
+        $this->assertEquals(0.0, $freshOrder->remainingAmount());
+        $this->assertTrue($freshOrder->isSettledByReturn());
+
+        $this->get('/admin/orders/' . $order->id)
+            ->assertOk()
+            ->assertSee('Tertutup Retur');
+    }
+
+    public function test_deduct_bill_return_respects_pending_payment_settlement(): void
+    {
+        $sales = $this->createSales();
+        [, , $order, $item] = $this->seedOrderFixture($sales, 'tempo', 'pending', 0.0, 5, 100000.0);
+
+        Sanctum::actingAs($sales);
+        // Sales sudah mengajukan setoran Rp 400.000 yang masih menunggu verifikasi Admin
+        $this->postJson('/api/orders/' . $order->id . '/mark-paid', [
+            'paid_amount' => 400000,
+            'settlement_method' => 'cash',
+        ])->assertCreated();
+
+        // Retur deduct_bill Rp 200.000 melebihi sisa Rp 100.000 yang belum diklaim -> wajib ditolak 422
+        $this->postJson('/api/returns', [
+            'order_id' => $order->id,
+            'return_type' => 'delivery',
+            'resolution' => 'deduct_bill',
+            'reason' => 'Kemasan penyok',
+            'items' => [
+                ['order_item_id' => $item->id, 'quantity' => 2, 'item_condition' => 'damaged'],
+            ],
+        ])->assertStatus(422);
     }
 
     public function test_rejecting_return_requires_admin_note_and_restores_returnable_quantity(): void

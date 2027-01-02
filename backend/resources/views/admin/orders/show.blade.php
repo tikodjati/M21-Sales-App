@@ -337,12 +337,15 @@
       @php
         $payment = $order->payment;
         $isPaid = $payment && $payment->payment_status === 'paid';
+        $isSettledByReturn = $order->isSettledByReturn();
         $pct = $netTotal > 0 ? min(100, round(($paid / $netTotal) * 100)) : ($isPaid ? 100 : 0);
       @endphp
       <section class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
           <h2 class="card-title">Pembayaran &amp; Cicilan</h2>
-          @if ($isPaid)
+          @if ($isSettledByReturn)
+            <span class="badge badge-warning">Tertutup Retur</span>
+          @elseif ($isPaid)
             <span class="badge badge-success">Lunas</span>
           @elseif ($isOverdue)
             <span class="badge badge-danger">Overdue</span>
